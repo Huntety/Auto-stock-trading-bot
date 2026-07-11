@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+data/*.csv
+data/*.parquet
+data/bot_positions.json
+*.log
+.ipynb_checkpoints/
+venv/
+.vscode/
+models/*.pkl
+models/*.txt
