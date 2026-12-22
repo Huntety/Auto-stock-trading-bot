@@ -27,6 +27,7 @@ from trading_system.ui.components import (
     line_chart,
     show_table,
 )
+from trading_system.ui.market_data import live_data
 
 
 def market_filter(key: str) -> Market | None:
@@ -112,6 +113,17 @@ def overview(service: DemoDashboard, _jobs: DemoJobs) -> None:
 
 
 def data_manager(service: DemoDashboard, jobs: DemoJobs) -> None:
+    source = st.radio("데이터 출처", ("토스증권", "Mock"), key="data-source", horizontal=True)
+    if source == "토스증권":
+        try:
+            settings = service.settings()
+        except (ConfigurationError, OSError) as error:
+            st.error(f"설정을 불러오지 못했습니다. {error}")
+            return
+        live_data(service.config_path, settings.data_root)
+        return
+
+    st.markdown(":blue-badge[MOCK]")
     market = market_filter("data-market")
     stocks = service.universe(market)
     one, two, three = st.columns(3)

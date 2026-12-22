@@ -34,7 +34,8 @@ def test_all_pages_open_with_mock_label(app: AppTest, page: str) -> None:
 
     assert len(app.exception) == 0
     assert app.title[0].value == page
-    assert any("MOCK" in item.value for item in app.markdown)
+    badge = "TOSS" if page == "데이터 관리" else "MOCK"
+    assert any(badge in item.value for item in app.markdown)
 
 
 def test_overview_loads_metrics_chart_and_tables(app: AppTest) -> None:
@@ -60,6 +61,7 @@ def test_collection_can_be_started_and_canceled(app: AppTest) -> None:
     jobs = DemoJobs(clock=lambda: 10.0)
     app.session_state["demo_jobs"] = jobs
     app.sidebar.radio(key="navigation").set_value("데이터 관리").run()
+    app.radio(key="data-source").set_value("Mock").run()
     app.button(key="collection-start").click().run()
 
     assert app.button(key="collection-start").disabled

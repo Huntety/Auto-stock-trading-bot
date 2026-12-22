@@ -37,15 +37,37 @@ def verify_window(window: webview.Window, report: Path) -> None:
         if not window.events.loaded.wait(timeout=25):
             raise RuntimeError("내장 WebView에 화면을 불러오지 못했습니다.")
         deadline = monotonic() + 45
+        opened_data = False
+        expected_chart = os.environ.get("STOCK_TRADING_SMOKE_EXPECT_DATA") == "1"
         while monotonic() < deadline:
+            if opened_data:
+                has_data_screen = window.evaluate_js(
+                    "document.body.innerText.includes('실제 시장 데이터') && "
+                    "document.body.innerText.includes('저장된 데이터')"
+                )
+                has_chart = not expected_chart or window.evaluate_js(
+                    "Boolean(document.querySelector('.vega-embed canvas, .vega-embed svg'))"
+                )
+                if has_data_screen and has_chart:
+                    report.write_text(
+                        "PASS: WebView2 rendered the dashboard and Toss data manager.\n"
+                    )
+                    return
+                sleep(0.25)
+                continue
             rendered = window.evaluate_js(
                 "document.body.innerText.includes('포트폴리오 추이') && "
                 "document.body.innerText.includes('최근 주문') && "
                 "Boolean(document.querySelector('.vega-embed canvas, .vega-embed svg'))"
             )
             if rendered:
-                report.write_text("PASS: WebView2 rendered the dashboard, chart and orders.\n")
-                return
+                opened_data = bool(
+                    window.evaluate_js(
+                        "(() => {const item = Array.from(document.querySelectorAll('label'))"
+                        ".find(label => label.innerText.trim() === '데이터 관리');"
+                        "if (!item) return false; item.click(); return true;})()"
+                    )
+                )
             sleep(0.25)
         page_text = window.evaluate_js("document.body.innerText.slice(0, 3500)")
         raise RuntimeError(f"WebView2 렌더링 확인 실패. 화면의 메시지\n{page_text}")
@@ -57,10 +79,17 @@ def verify_window(window: webview.Window, report: Path) -> None:
 
 def launch(smoke_report: Path | None) -> int:
     executable = Path(sys.executable).resolve()
-    external_config = executable.parent / "configs/config.yaml"
-    config_path = (
-        external_config if external_config.is_file() else RESOURCE_ROOT / "configs/config.yaml"
-    )
+    home = RESOURCE_ROOT
+    if getattr(sys, "frozen", False):
+        home = executable.parent
+        if home.name.lower() == "dist" and (home.parent / "configs/config.yaml").is_file():
+            home = home.parent
+    external_config = home / "configs/config.yaml"
+    config_path = external_config
+    os.environ["STOCK_TRADING_HOME"] = str(home)
+    if not external_config.is_file():
+        config_path = RESOURCE_ROOT / "configs/config.yaml"
+        os.environ.setdefault("STOCK_TRADING_DATA_ROOT", str(home / "data"))
     os.environ["STOCK_TRADING_CONFIG"] = str(config_path)
     os.chdir(RESOURCE_ROOT)
     load_config_options(
