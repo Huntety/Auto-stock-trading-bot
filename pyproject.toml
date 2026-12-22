@@ -4,16 +4,20 @@ build-backend = "hatchling.build"
 
 [project]
 name = "stock-trading-system"
-version = "0.1.0"
+version = "0.2.0"
 description = "Domestic equity swing trading system"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = ["PyYAML==6.0.3"]
+dependencies = ["PyYAML==6.0.3", "streamlit==1.69.0", "altair==6.4.0"]
 
 [project.scripts]
 stock-trading = "trading_system.application.cli:main"
 
 [dependency-groups]
+desktop = [
+    "pyinstaller==6.22.3; sys_platform == 'win32'",
+    "pywebview==6.2.1; sys_platform == 'win32'",
+]
 dev = [
     "pytest==8.4.2",
     "ruff==0.13.3",
@@ -38,4 +42,4 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["src", "tests", "main.py"]
+files = ["src", "tests", "main.py", "dashboard.py"]

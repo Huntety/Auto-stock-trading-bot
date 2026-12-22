@@ -1,10 +1,17 @@
 # 국내 주식 자동매매 시스템
 
 KOSPI·KOSDAQ 현물 스윙 전략 개발을 위한 Python 3.12 프로젝트입니다.
-현재 Phase 0에서 설정 검사 및 모드별 로컬 상태 초기화를 실행할 수 있습니다.
-대시보드는 Phase 1, 토스증권 데이터 연결은 Phase 2, 실전 주문 연결은 Phase 9 범위입니다.
+현재 Phase 1에는 예시 데이터가 연결된 대시보드와 Windows 실행 파일이 있습니다.
+토스증권 데이터 연결은 Phase 2, 실전 주문 연결은 Phase 9 범위입니다.
 
-## Windows에서 확인
+## Windows 앱 실행
+
+프로젝트 폴더의 `dist/AutoStock.exe`를 더블클릭하면 별도 창으로 열립니다.
+GitHub에서는 [최신 Actions 실행](https://github.com/Huntety/Auto-stock-trading-bot/actions/workflows/ci.yml)의
+`AutoStock-Windows-x64` 아티팩트를 내려받고 압축을 푼 뒤 실행할 수 있습니다.
+Windows x64와 Microsoft Edge WebView2 런타임이 필요합니다.
+
+## Phase 0 CLI 확인
 
 PowerShell에서 프로젝트 폴더로 이동합니다.
 
@@ -49,5 +56,6 @@ GitHub Actions는 Windows와 Ubuntu에서 같은 검사를 실행하도록 구�
 ## 단계별 README
 
 - [Phase 0 · 프로젝트 초기화](docs/phase-00/README.md)
+- [Phase 1 · 대시보드와 Windows 실행 파일](docs/phase-01/README.md)
 
 각 단계의 구현, 테스트 결과와 확인 방법은 해당 단계의 README에 추가합니다.

@@ -25,3 +25,13 @@ jobs:
       - run: uv run --locked mypy
       - run: uv run --locked pytest
       - run: uv run --locked python main.py check
+      - name: Build Windows executable
+        if: runner.os == 'Windows'
+        run: uv run --locked --group desktop python -m PyInstaller --noconfirm AutoStock.spec
+      - name: Upload Windows executable
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoStock-Windows-x64
+          path: dist/AutoStock.exe
+          if-no-files-found: error

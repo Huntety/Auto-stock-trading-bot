@@ -1,0 +1,132 @@
+"""Windows executable entry point for the dashboard."""
+
+import argparse
+import asyncio
+import ctypes
+import os
+import sys
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from queue import Empty, Queue
+from threading import Thread
+from time import monotonic, sleep
+
+import webview
+from streamlit import config
+from streamlit.web.bootstrap import load_config_options
+from streamlit.web.server.server import Server
+
+TITLE = "국내 주식 트레이딩"
+RESOURCE_ROOT = Path(__file__).resolve().parent
+type Ready = tuple[asyncio.AbstractEventLoop, Server, int]
+
+
+async def serve(started: Queue[Ready | BaseException]) -> None:
+    try:
+        server = Server(str(RESOURCE_ROOT / "dashboard.py"), is_hello=False)
+        await server.start()
+    except (Exception, SystemExit) as error:
+        started.put(error)
+        return
+    started.put((asyncio.get_running_loop(), server, int(config.get_option("server.port"))))
+    await server.stopped
+
+
+def verify_window(window: webview.Window, report: Path) -> None:
+    try:
+        if not window.events.loaded.wait(timeout=25):
+            raise RuntimeError("내장 WebView에 화면을 불러오지 못했습니다.")
+        deadline = monotonic() + 45
+        while monotonic() < deadline:
+            rendered = window.evaluate_js(
+                "document.body.innerText.includes('포트폴리오 추이') && "
+                "document.body.innerText.includes('최근 주문') && "
+                "Boolean(document.querySelector('.vega-embed canvas, .vega-embed svg'))"
+            )
+            if rendered:
+                report.write_text("PASS: WebView2 rendered the dashboard, chart and orders.\n")
+                return
+            sleep(0.25)
+        page_text = window.evaluate_js("document.body.innerText.slice(0, 3500)")
+        raise RuntimeError(f"WebView2 렌더링 확인 실패. 화면의 메시지\n{page_text}")
+    except Exception as error:
+        report.write_text(f"FAIL: {error}\n", encoding="utf-8")
+    finally:
+        window.destroy()
+
+
+def launch(smoke_report: Path | None) -> int:
+    executable = Path(sys.executable).resolve()
+    external_config = executable.parent / "configs/config.yaml"
+    config_path = (
+        external_config if external_config.is_file() else RESOURCE_ROOT / "configs/config.yaml"
+    )
+    os.environ["STOCK_TRADING_CONFIG"] = str(config_path)
+    os.chdir(RESOURCE_ROOT)
+    load_config_options(
+        {
+            "global_developmentMode": False,
+            "server_address": "127.0.0.1",
+            "server_port": 0,
+            "server_headless": True,
+            "server_fileWatcherType": "none",
+            "browser_gatherUsageStats": False,
+        }
+    )
+    started: Queue[Ready | BaseException] = Queue(maxsize=1)
+    worker = Thread(target=lambda: asyncio.run(serve(started)), daemon=True)
+    worker.start()
+    try:
+        result = started.get(timeout=20)
+    except Empty as error:
+        raise RuntimeError("로컬 대시보드 시작 시간이 초과되었습니다.") from error
+    if isinstance(result, BaseException):
+        raise RuntimeError(f"로컬 대시보드를 시작할 수 없습니다. {result}") from result
+
+    loop, server, port = result
+    try:
+        window = webview.create_window(
+            TITLE,
+            url=f"http://127.0.0.1:{port}",
+            width=1370,
+            height=910,
+            min_size=(860, 600),
+            background_color="#0B111C",
+            hidden=smoke_report is not None,
+        )
+        if smoke_report is None:
+            webview.start(gui="edgechromium")
+            return 0
+        webview.start(verify_window, (window, smoke_report), gui="edgechromium")
+        return 0 if smoke_report.read_text(encoding="utf-8").startswith("PASS") else 1
+    finally:
+        if loop.is_running():
+            loop.call_soon_threadsafe(server.stop)
+            worker.join(timeout=5)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--smoke-test", type=Path, metavar="REPORT")
+    args = parser.parse_args()
+    report = args.smoke_test.resolve() if args.smoke_test else None
+    try:
+        return launch(report)
+    except Exception as error:
+        if report is not None:
+            report.write_text(f"FAIL: {error}\n", encoding="utf-8")
+        else:
+            ctypes.windll.user32.MessageBoxW(None, str(error), TITLE, 0x10)
+        return 1
+
+
+if __name__ == "__main__":
+    # PyInstaller's windowed bootloader leaves these streams unset.
+    if sys.stdout is None or sys.stderr is None:
+        with (
+            open(os.devnull, "w", encoding="utf-8") as sink,
+            redirect_stdout(sink),
+            redirect_stderr(sink),
+        ):
+            raise SystemExit(main())
+    raise SystemExit(main())

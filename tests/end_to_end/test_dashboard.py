@@ -1,0 +1,104 @@
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from trading_system.application.demo_jobs import DemoJobs, JobKind, JobStatus
+
+PROJECT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def app(monkeypatch: pytest.MonkeyPatch) -> AppTest:
+    monkeypatch.chdir(PROJECT)
+    return AppTest.from_file(str(PROJECT / "dashboard.py"), default_timeout=20).run()
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "대시보드",
+        "데이터 관리",
+        "종목 유니버스",
+        "특징 분석",
+        "모델 학습",
+        "예측 모니터",
+        "백테스트",
+        "모의투자",
+        "실전 거래",
+        "시스템 설정",
+    ],
+)
+def test_all_pages_open_with_mock_label(app: AppTest, page: str) -> None:
+    app.sidebar.radio(key="navigation").set_value(page).run()
+
+    assert len(app.exception) == 0
+    assert app.title[0].value == page
+    assert any("MOCK" in item.value for item in app.markdown)
+
+
+def test_overview_loads_metrics_chart_and_tables(app: AppTest) -> None:
+    assert [item.label for item in app.metric] == [
+        "총자산",
+        "가용 현금",
+        "누적 수익률",
+        "보유 종목",
+    ]
+    assert len(app.get("vega_lite_chart")) == 1
+    assert len(app.dataframe) == 2
+
+
+def test_filters_change_visible_sample_rows(app: AppTest) -> None:
+    app.sidebar.radio(key="navigation").set_value("종목 유니버스").run()
+    app.selectbox(key="universe-market").select("KOSDAQ").run()
+    assert len(app.dataframe[0].value) == 3
+    app.toggle(key="include-excluded").set_value(False).run()
+    assert len(app.dataframe[0].value) == 2
+
+
+def test_collection_can_be_started_and_canceled(app: AppTest) -> None:
+    jobs = DemoJobs(clock=lambda: 10.0)
+    app.session_state["demo_jobs"] = jobs
+    app.sidebar.radio(key="navigation").set_value("데이터 관리").run()
+    app.button(key="collection-start").click().run()
+
+    assert app.button(key="collection-start").disabled
+    assert not app.button(key="collection-stop").disabled
+    app.button(key="collection-stop").click().run()
+    assert not app.exception
+    assert jobs.get(JobKind.COLLECTION).status is JobStatus.CANCELED
+
+
+def test_completed_backtest_displays_metrics_and_charts(app: AppTest) -> None:
+    now = [10.0]
+    app.session_state["demo_jobs"] = DemoJobs(clock=lambda: now[0])
+    app.sidebar.radio(key="navigation").set_value("백테스트").run()
+    app.button(key="backtest-start").click().run()
+    assert len(app.metric) == 0
+
+    now[0] += 5
+    app.run()
+    assert not app.exception
+    assert len(app.get("vega_lite_chart")) == 2
+    assert "최대 낙폭" in [item.label for item in app.metric]
+
+
+def test_live_controls_are_inactive(app: AppTest) -> None:
+    app.sidebar.radio(key="navigation").set_value("실전 거래").run()
+
+    assert any("LIVE" in item.value for item in app.markdown)
+    assert any("비활성화" in message.value for message in app.warning)
+    assert app.button(key="live-enable").disabled
+    assert app.button(key="live-stop").disabled
+
+
+def test_settings_preview_preserves_project_config(app: AppTest) -> None:
+    config = PROJECT / "configs/config.yaml"
+    original = config.read_bytes()
+    app.sidebar.radio(key="navigation").set_value("시스템 설정").run()
+    app.number_input[0].set_value(8)
+    app.button[0].click().run()
+
+    assert not app.exception
+    assert "min_holding_days: 8" in app.code[0].value
+    assert config.read_bytes() == original
