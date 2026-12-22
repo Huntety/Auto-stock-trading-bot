@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "stock-trading-system"
+version = "0.1.0"
+description = "Domestic equity swing trading system"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = ["PyYAML==6.0.3"]
+
+[project.scripts]
+stock-trading = "trading_system.application.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest==8.4.2",
+    "ruff==0.13.3",
+    "mypy==1.18.2",
+    "types-PyYAML==6.0.12.20261220",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/trading_system"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-config --strict-markers"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests", "main.py"]

@@ -1,0 +1,9 @@
+mode: BACKTEST
+
+storage:
+  root: ../data
+
+strategy:
+  horizons: [3, 5, 10]
+  min_holding_days: 3
+  max_holding_days: 10

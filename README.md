@@ -1,83 +1,53 @@
-# ML 기반 한국 주식 자동매매 (한국투자증권 KIS API)
+# 국내 주식 자동매매 시스템
 
-머신러닝(LightGBM 분류+회귀)으로 매매 신호를 생성하고, 워크포워드 백테스트로
-검증한 뒤 한국투자증권(KIS) 모의투자 계좌로 자동매매하는 프로젝트입니다.
+KOSPI·KOSDAQ 현물 스윙 전략 개발을 위한 Python 3.12 프로젝트입니다.
+현재 Phase 0에서 설정 검사 및 모드별 로컬 상태 초기화를 실행할 수 있습니다.
+대시보드는 Phase 1, 토스증권 데이터 연결은 Phase 2, 실전 주문 연결은 Phase 9 범위입니다.
 
-## 아키텍처
+## Windows에서 확인
 
-```
-data_collector    →  features        →  models              →  backtest / trading
-(FinanceDataReader)   (기술지표+타겟)      (분류: 신호판단        (Portfolio 공용,
-                                          회귀: 포지션사이징)     엔진은 분리)
-```
+PowerShell에서 프로젝트 폴더로 이동합니다.
 
-모든 계층이 추상 베이스 클래스(ABC)로 인터페이스가 고정되어 있어서,
-`config/config.yaml` 설정만 바꾸면 시장/모델/브로커를 코드 수정 없이
-교체할 수 있습니다. (미국/Alpaca 경로도 코드는 남아있어 `market.target: us`,
-`trading.broker: alpaca`로 바꾸면 전환 가능합니다.)
-
-## 설치
-
-```bash
-python -m venv venv
-source venv/bin/activate  # Windows는 venv\Scripts\activate
-pip install -r requirements.txt
-
-cp .env.example .env
-# .env를 열어서 KIS_APP_KEY / KIS_APP_SECRET / KIS_ACCOUNT_NO 입력
+```powershell
+cd "$env:USERPROFILE\Desktop\python-venv\stock-trading-system"
+.\.venv\Scripts\python.exe --version
+.\.venv\Scripts\python.exe main.py check
+.\.venv\Scripts\python.exe main.py init-state
 ```
 
-### 한국투자증권 API 키 발급 절차
-1. 한국투자증권 계좌 개설 (비대면 가능)
-2. 한국투자증권 홈페이지 → 트레이딩 → Open API → KIS Developers 서비스 신청
-3. 모의투자 계좌 신청 (무료, 즉시 발급) 후 App Key/App Secret 발급
-4. `.env`의 `KIS_ACCOUNT_NO`에 계좌번호 입력 (형식: `12345678-01`)
+기본 모드는 `BACKTEST`입니다. `check`는 신호 예측 기간, 보유 기간과 상태 파일 경로를 출력합니다.
+`init-state`가 만드는 SQLite 파일에는 실행 모드와 스키마 버전만 기록됩니다.
+`PAPER`를 확인하려면 `configs/config.yaml`을 같은 폴더의 `config.local.yaml`에 복사해
+모드를 바꾸고 `main.py --config configs/config.local.yaml init-state`를 실행하세요.
+모의와 백테스트의 상태 파일은 각각 `data/paper/state.sqlite3`과
+`data/backtest/state.sqlite3`입니다.
 
-⚠️ **KIS는 TR_ID(거래 코드)가 종종 개편됩니다.** 주문/조회가 실패하면
-가장 먼저 `config/config.yaml`의 `trading.kis.tr_id` 값을
-[KIS Developers 포털](https://apiportal.koreainvestment.com)의
-최신 문서와 대조해서 갱신하세요. 코드 수정 없이 config 값만 바꾸면 됩니다.
+## 설치 재현 및 검사
 
-## 실행
+Python 3.12와 uv 0.14.0을 사용합니다. 작업 PC의 프로젝트 전용 uv는
+`.tools\bin\uv.exe`에 있습니다. 새 체크아웃에서는 설치된 `uv`를 사용합니다.
 
-```bash
-# 1) 워크포워드 백테스트
-python main.py --mode backtest
-
-# 2) 모의투자 자동매매 루프 시작 (Ctrl+C로 중단)
-python main.py --mode paper
+```powershell
+uv sync --locked
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked mypy
+uv run --locked pytest
 ```
 
-## 설정 변경
+이 PC에서 프로젝트 전용 uv로 환경을 다시 구성할 때는 현재 PowerShell에서 다음 두 경로를
+지정하고 위 명령의 `uv`를 `.\.tools\bin\uv.exe`로 바꾸세요.
 
-`config/config.yaml` 하나로 대부분을 제어합니다:
-- `market.tickers.kr`: 대상 종목 리스트 (6자리 종목코드)
-- `data.start_date` / `interval`: 데이터 수집 기간/주기
-- `features.technical_indicators`: 사용할 기술적 지표
-- `model.classifier_type` / `regressor_type`: 모델 종류
-- `backtest.signal_buy_threshold` / `signal_sell_threshold`: 매매 신호 임계값
-- `trading.mode`: `paper`(모의투자) / `live`(실전, ⚠️ 신중히 사용)
-- `trading.kis.tr_id`: KIS API 거래 코드 (개편 시 여기만 갱신)
-
-## 알려진 단순화 (다음 개선 대상)
-
-- `backtest_engine.py`: 당일 종가로 신호 생성 + 같은 날 종가 체결 (실전은
-  t일 신호 → t+1일 시가 체결로 개선 필요)
-- `KISBroker.is_market_open()`: 시간대만으로 판단 (공휴일/임시휴장 미반영,
-  KIS 국내휴장일조회 API 연동 필요)
-- `main.py`의 워크포워드: 여러 종목의 상장일이 다를 경우 정교한 정렬 로직 필요
-- 회귀 모델의 예측값은 절대치보다 종목 간 상대 랭킹으로 활용하는 것을 권장
-- KIS 잔고조회 응답 필드명(`dnca_tot_amt` 등)은 실제 API 응답으로 검증 필요
-  (개발 환경 네트워크 제약으로 문서 기준 작성, 실사용 전 확인 권장)
-
-## 디렉토리 구조
-
-```
-src/
-├── data_collector/  # 시세 수집 (한국: FinanceDataReader / 미국: Alpaca)
-├── features/        # 기술지표 + 타겟 라벨링
-├── models/          # LightGBM 분류/회귀 + 워크포워드 분할기
-├── backtest/         # Portfolio(회계) + BacktestEngine(시뮬레이션) + metrics
-└── trading/           # BaseBroker + KISBroker(한국)/AlpacaBroker(미국) + TradingExecutor
+```powershell
+$env:UV_PYTHON_INSTALL_DIR = Join-Path (Get-Location) '.python'
+$env:UV_CACHE_DIR = Join-Path (Get-Location) '.uv-cache'
 ```
 
+GitHub Actions는 Windows와 Ubuntu에서 같은 검사를 실행하도록 구성했습니다.
+[아키텍처](ARCHITECTURE.md) · [단계별 로드맵](ROADMAP.md) · [변경 기록](CHANGELOG.md)
+
+## 단계별 README
+
+- [Phase 0 · 프로젝트 초기화](docs/phase-00/README.md)
+
+각 단계의 구현, 테스트 결과와 확인 방법은 해당 단계의 README에 추가합니다.
