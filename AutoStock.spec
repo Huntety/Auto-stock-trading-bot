@@ -15,6 +15,7 @@ datas = [
 ]
 datas += collect_data_files("streamlit", includes=["static/**"]) + copy_metadata("streamlit")
 datas += collect_data_files("altair", includes=["vegalite/**/schema/*.json"])
+datas += collect_data_files("lightgbm", includes=["VERSION.txt"])
 
 analysis = Analysis(
     [str(root / "desktop.py")],
