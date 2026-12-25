@@ -14,6 +14,7 @@ from trading_system.application.demo_jobs import (
     JobKind,
 )
 from trading_system.application.model_service import ModelService
+from trading_system.application.validation_service import ValidationService
 from trading_system.domain.market import Market
 from trading_system.domain.trading import RunMode
 from trading_system.infrastructure.settings import ConfigurationError
@@ -28,6 +29,7 @@ from trading_system.ui.market_data import live_data
 from trading_system.ui.models import model_training_screen, prediction_monitor_screen
 from trading_system.ui.research import feature_screen
 from trading_system.ui.universe import universe_screen
+from trading_system.ui.validation import validation_screen
 
 
 def market_filter(key: str) -> Market | None:
@@ -196,6 +198,18 @@ def backtest(service: DemoDashboard, _jobs: DemoJobs) -> None:
         return
     root = Path(environ.get("STOCK_TRADING_DATA_ROOT", str(settings.data_root)))
     backtest_screen(BacktestService(root), settings.backtest)
+
+
+def validation(service: DemoDashboard, _jobs: DemoJobs) -> None:
+    try:
+        settings = service.settings()
+    except (ConfigurationError, OSError) as error:
+        st.error(f"설정을 불러오지 못했습니다. {error}")
+        return
+    root = Path(environ.get("STOCK_TRADING_DATA_ROOT", str(settings.data_root)))
+    validation_screen(
+        ValidationService(root, settings.models, settings.backtest), settings.strategy.horizons
+    )
 
 
 def paper_trading(service: DemoDashboard, _jobs: DemoJobs) -> None:

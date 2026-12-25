@@ -35,6 +35,11 @@ JSON으로 저장합니다. `ModelStore`는 훈련 날짜·특징 스키마·평
 진행합니다. `backtest_risk`는 호가·수수료 계산과 주문 가능 수량 검사를 담당합니다.
 비용·평가·리스크 이벤트·체결이 들어간 보고서는 `data/backtest/runs`에 저장됩니다.
 
+`validation_splits`는 거래일과 라벨 확정 시각으로 검증 폴드를 만듭니다. `ValidationService`는
+각 폴드의 학습 구간에서 독립적으로 모델을 맞추고, 같은 평가 거래일의 모델·기준 점수와
+분리 이력을 `data/validation`에 저장합니다. 시간 순서 검증의 비교 재생은 Phase 6
+`BacktestEngine`과 체결·리스크 설정을 공유합니다.
+
 `RunMode`는 Phase 0에서 `BACKTEST`와 `PAPER`를 받습니다. SQLite 초기화를
 실행하면 모드별 하위 디렉터리를 사용합니다. 실제 계좌 및 실전 주문 기능의 활성화는
 별도로 사용자 승인을 받습니다.

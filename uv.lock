@@ -800,7 +800,7 @@ wheels = [
 
 [[package]]
 name = "stock-trading-system"
-version = "0.7.0"
+version = "0.8.0"
 source = { editable = "." }
 dependencies = [
     { name = "altair" },
@@ -811,6 +811,7 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "pyyaml" },
     { name = "scikit-learn" },
+    { name = "scipy" },
     { name = "streamlit" },
 ]
 
@@ -836,6 +837,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = "==1.2.1" },
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "scikit-learn", specifier = "==1.10.0" },
+    { name = "scipy", specifier = "==1.18.1" },
     { name = "streamlit", specifier = "==1.69.0" },
 ]
 

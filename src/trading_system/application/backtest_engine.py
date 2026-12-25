@@ -352,7 +352,7 @@ class BacktestEngine:
                     + 2 * policy.slippage_bps
                     + policy.min_edge_bps
                 )
-                if signal.expected_return <= hurdle / 10_000:
+                if signal.expected_return is not None and signal.expected_return <= hurdle / 10_000:
                     risks.append(RiskEvent(day, "예상 수익률이 비용·진입 기준 이하", symbol))
                     continue
                 scores[symbol] = signal.score

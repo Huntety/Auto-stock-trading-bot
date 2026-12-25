@@ -89,6 +89,13 @@ class ResearchBundle:
             raise DataError(f"{name}.parquet을 읽을 수 없습니다. {self.path.name}") from error
         return rows
 
+    def feature_names(self) -> list[str]:
+        try:
+            schema = pq.read_schema(self.path / "features.parquet")
+        except (OSError, ValueError) as error:
+            raise DataError(f"특징 스키마를 읽을 수 없습니다. {self.path.name}") from error
+        return sorted(set(schema.names) - {"symbol", "session"})
+
     def sessions(self, *, after: date) -> list[date]:
         rows = self.rows(
             "features",

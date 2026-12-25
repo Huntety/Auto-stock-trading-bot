@@ -1,6 +1,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from datetime import UTC, date, datetime, time
+from decimal import Decimal
 from math import isfinite
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ from trading_system.data.research_inputs import instrument_for, read_bars, read_
 from trading_system.data.types import KST, DataError, DataSet, kr_symbol
 from trading_system.data.universe_files import csv_rows
 from trading_system.domain.backtest import (
+    BacktestPolicy,
     BacktestRequest,
     MarketEvent,
     MarketTape,
@@ -85,21 +87,15 @@ class BacktestService:
         }
         if not active:
             raise DataError("선택한 종목과 기간의 원주가 일봉이 없습니다.")
-        events = self._market_events()
-        sectors = {}
-        if request.policy.max_sector_pct:
-            cutoffs = {day: datetime.combine(day, signal_time, KST) for day in dates}
-            sectors = read_sectors(self.root / "research_inputs/sectors.csv", dates, cutoffs)
-        tape = MarketTape(
+        tape = self.market_tape(
             tuple(dates),
             active,
             {
                 market: {day: bar.close for day, bar in series.items()}
                 for market, series in indices.items()
             },
-            sectors,
-            events,
-            self._tax_schedule(),
+            request.policy,
+            signal_time,
         )
         result = BacktestEngine(tape, request, signals).run()
         output: dict[str, Any] = {
@@ -117,7 +113,7 @@ class BacktestService:
             },
             "market_events": [
                 dict(date=day, symbol=symbol, event=event)
-                for (day, symbol), event in sorted(events.items())
+                for (day, symbol), event in sorted(tape.events.items())
                 if request.start <= day <= request.end and symbol in active
             ],
             "equity": [asdict(point) for point in result.equity],
@@ -142,6 +138,22 @@ class BacktestService:
         finally:
             temp.unlink(missing_ok=True)
         return read_json(target)
+
+    def market_tape(
+        self,
+        sessions: tuple[date, ...],
+        prices: Mapping[str, Mapping[date, DailyBar]],
+        indices: Mapping[Market, Mapping[date, Decimal]],
+        policy: BacktestPolicy,
+        signal_time: time,
+    ) -> MarketTape:
+        sectors = {}
+        if policy.max_sector_pct:
+            cutoffs = {day: datetime.combine(day, signal_time, KST) for day in sessions}
+            sectors = read_sectors(self.root / "research_inputs/sectors.csv", sessions, cutoffs)
+        return MarketTape(
+            sessions, prices, indices, sectors, self._market_events(), self._tax_schedule()
+        )
 
     def _model_signals(
         self,

@@ -34,6 +34,8 @@ class StockSample(Sample):
     symbol: str
     market: Market
     grade: int | None
+    entry_day: date
+    benchmark_return: float | None
 
 
 @dataclass(slots=True)
@@ -154,6 +156,8 @@ def load_stock_samples(bundle: ResearchBundle, horizons: set[int]) -> dict[int, 
                 row["symbol"],
                 Market(row["market"]),
                 row["rank_grade"],
+                row["entry_session"],
+                float(row["benchmark_return"]) if is_number(row["benchmark_return"]) else None,
             )
         )
     return output
@@ -169,6 +173,20 @@ def ranking_groups(rows: Sequence[StockSample]) -> list[list[StockSample]]:
         if all(row.values and row.grade is not None and 0 <= row.grade <= 4 for row in group)
         and len({row.grade for row in group}) > 1
     ]
+
+
+def lightgbm_settings(policy: ModelPolicy) -> dict[str, Any]:
+    return {
+        "n_estimators": policy.rounds,
+        "learning_rate": policy.learning_rate,
+        "num_leaves": policy.num_leaves,
+        "min_child_samples": policy.min_leaf,
+        "random_state": policy.seed,
+        "n_jobs": 1,
+        "verbosity": -1,
+        "deterministic": True,
+        "force_col_wise": True,
+    }
 
 
 def stock_models(
@@ -204,17 +222,7 @@ def stock_models(
         )
         for horizon in sorted(set(horizons))
     }
-    common: dict[str, Any] = {
-        "n_estimators": policy.rounds,
-        "learning_rate": policy.learning_rate,
-        "num_leaves": policy.num_leaves,
-        "min_child_samples": policy.min_leaf,
-        "random_state": policy.seed,
-        "n_jobs": 1,
-        "verbosity": -1,
-        "deterministic": True,
-        "force_col_wise": True,
-    }
+    common = lightgbm_settings(policy)
     names, train, test = fit_matrix(rank_split)
     ranker = lgb.LGBMRanker(objective="lambdarank", label_gain=[0, 1, 3, 7, 15], **common)
     ranker.fit(train, [row.grade for row in rank_split.train], group=list(map(len, train_groups)))

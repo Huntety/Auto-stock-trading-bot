@@ -47,12 +47,21 @@ PAGES: dict[str, PageRenderer] = {
     "모델 학습": pages.model_training,
     "예측 모니터": pages.prediction_monitor,
     "백테스트": pages.backtest,
+    "검증·비교": pages.validation,
     "모의투자": pages.paper_trading,
     "실전 거래": pages.live_trading,
     "시스템 설정": pages.system_settings,
 }
 
-DATA_PAGES = {"데이터 관리", "종목 유니버스", "특징 분석", "모델 학습", "예측 모니터", "백테스트"}
+DATA_PAGES = {
+    "데이터 관리",
+    "종목 유니버스",
+    "특징 분석",
+    "모델 학습",
+    "예측 모니터",
+    "백테스트",
+    "검증·비교",
+}
 MODE_LABELS = {"모의투자": "PAPER", "실전 거래": "LIVE"}
 
 

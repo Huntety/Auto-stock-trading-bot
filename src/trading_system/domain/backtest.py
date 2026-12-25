@@ -88,7 +88,7 @@ class BacktestPolicy:
 @dataclass(frozen=True, slots=True)
 class Signal:
     score: float
-    expected_return: float
+    expected_return: float | None
 
 
 @dataclass(frozen=True, slots=True)

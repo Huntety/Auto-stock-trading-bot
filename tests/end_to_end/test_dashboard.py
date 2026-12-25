@@ -35,6 +35,7 @@ def app(monkeypatch: pytest.MonkeyPatch) -> AppTest:
         "모델 학습",
         "예측 모니터",
         "백테스트",
+        "검증·비교",
         "모의투자",
         "실전 거래",
         "시스템 설정",
@@ -52,6 +53,7 @@ def test_all_pages_open_with_source_label(app: AppTest, page: str) -> None:
         "모델 학습": "연구 모델",
         "예측 모니터": "연구 예측",
         "백테스트": "이벤트 백테스트",
+        "검증·비교": "연구 검증",
     }.get(page, "MOCK")
     assert any(badge in item.value for item in app.markdown)
 

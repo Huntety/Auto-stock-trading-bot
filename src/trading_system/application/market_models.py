@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime, time
 from math import sqrt
 from pathlib import Path
@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 from sklearn.linear_model import LogisticRegression  # type: ignore[import-untyped]
 
-from trading_system.application.model_training import Sample, make_matrix, time_split
+from trading_system.application.model_training import Matrix, Sample, make_matrix, time_split
 from trading_system.data.model_store import read_json, write_json
 from trading_system.data.repository import ParquetRepository
 from trading_system.data.research_inputs import read_bars
@@ -89,15 +89,14 @@ def rule_regime(
     }
 
 
-def train_regime(
-    path: Path,
+def regime_samples(
     bars: Mapping[date, DailyBar],
     policy: ModelPolicy,
     start: date,
     end: date,
     as_of: datetime,
     signal_time: time,
-) -> dict[str, Any]:
+) -> list[Sample]:
     ordered = [bar for _, bar in sorted(bars.items())]
     rows = []
     horizon = policy.regime_horizon
@@ -115,11 +114,14 @@ def train_regime(
         label = REGIMES.index(classify(change, policy.regime_threshold))
         rows.append(Sample(signal, exit_bar.session, known, values, float(label)))
 
-    split = time_split(rows, policy, signal_time, name="시장 국면")
-    train = make_matrix([row.values for row in split.train], BENCHMARK_FEATURES)
-    test = make_matrix([row.values for row in split.test], BENCHMARK_FEATURES)
-    target = np.array([int(row.target) for row in split.train])
-    truth = np.array([int(row.target) for row in split.test])
+    return rows
+
+
+def fit_logistic(
+    rows: Sequence[Sample], policy: ModelPolicy, features: Sequence[str]
+) -> tuple[Any, Matrix, Matrix]:
+    train = make_matrix([row.values for row in rows], features)
+    target = np.array([int(row.target) for row in rows])
     if len(np.unique(target)) != len(REGIMES):
         raise DataError("학습 구간에 상승·횡보·하락 라벨이 모두 있어야 합니다.")
     mean = train.mean(axis=0)
@@ -127,9 +129,25 @@ def train_regime(
     scale[scale == 0] = 1
     model = LogisticRegression(alpha=policy.logistic_alpha, random_state=policy.seed, max_iter=1000)
     model.fit((train - mean) / scale, target)
-    test_scaled = (test - mean) / scale
-    probabilities = model.predict_proba(test_scaled)
-    majority = int(np.argmax(np.bincount(target)))
+    return model, mean, scale
+
+
+def train_regime(
+    path: Path,
+    bars: Mapping[date, DailyBar],
+    policy: ModelPolicy,
+    start: date,
+    end: date,
+    as_of: datetime,
+    signal_time: time,
+) -> dict[str, Any]:
+    rows = regime_samples(bars, policy, start, end, as_of, signal_time)
+    split = time_split(rows, policy, signal_time, name="시장 국면")
+    model, mean, scale = fit_logistic(split.train, policy, BENCHMARK_FEATURES)
+    test = make_matrix([row.values for row in split.test], BENCHMARK_FEATURES)
+    truth = np.array([int(row.target) for row in split.test])
+    probabilities = model.predict_proba((test - mean) / scale)
+    majority = int(np.argmax(np.bincount([int(row.target) for row in split.train])))
     write_json(
         path / "regime.json",
         {
@@ -144,7 +162,7 @@ def train_regime(
         "regime": {
             "label": "시장 국면 Logistic Regression",
             "features": list(BENCHMARK_FEATURES),
-            "horizon": horizon,
+            "horizon": policy.regime_horizon,
             "split": split.metadata(),
             "metrics": {
                 "정확도": float(np.mean(np.argmax(probabilities, axis=1) == truth)),
