@@ -28,3 +28,23 @@ models:
   regime_threshold: 0.01
   high_volatility: 0.25
   logistic_alpha: 1.0
+
+backtest:
+  buy_fee_bps: 15.0
+  sell_fee_bps: 15.0
+  tax_bps: 20.0
+  slippage_bps: 10.0
+  participation_pct: 1.0
+  settlement_days: 2
+  holding_days: 5
+  max_positions: 10
+  max_symbol_pct: 10.0
+  max_exposure_pct: 95.0
+  cash_reserve_pct: 5.0
+  max_sector_pct: 0.0
+  stop_loss_pct: 8.0
+  daily_loss_pct: 3.0
+  max_drawdown_pct: 15.0
+  min_edge_bps: 0.0
+  emergency_stop: false
+  allocation: 동일 비중

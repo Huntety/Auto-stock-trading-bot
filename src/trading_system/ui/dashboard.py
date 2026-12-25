@@ -52,8 +52,8 @@ PAGES: dict[str, PageRenderer] = {
     "시스템 설정": pages.system_settings,
 }
 
-DATA_PAGES = {"데이터 관리", "종목 유니버스", "특징 분석", "모델 학습", "예측 모니터"}
-MODE_LABELS = {"백테스트": "BACKTEST", "모의투자": "PAPER", "실전 거래": "LIVE"}
+DATA_PAGES = {"데이터 관리", "종목 유니버스", "특징 분석", "모델 학습", "예측 모니터", "백테스트"}
+MODE_LABELS = {"모의투자": "PAPER", "실전 거래": "LIVE"}
 
 
 def run() -> None:

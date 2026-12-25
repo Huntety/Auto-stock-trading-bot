@@ -184,6 +184,10 @@ class DemoDashboard:
                 "storage": {"root": str(settings.data_root)},
                 "universe": asdict(settings.universe),
                 "models": asdict(settings.models),
+                "backtest": {
+                    **asdict(settings.backtest),
+                    "allocation": settings.backtest.allocation.value,
+                },
                 "strategy": {
                     "horizons": list(settings.strategy.horizons),
                     "min_holding_days": minimum,

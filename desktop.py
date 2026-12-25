@@ -68,12 +68,39 @@ def verify_models(window: webview.Window, report: Path) -> None:
     raise RuntimeError(f"WebView2 모델 학습·예측 확인 실패. 단계 {step}\n{page_text}")
 
 
+def verify_backtest(window: webview.Window, report: Path) -> None:
+    deadline = monotonic() + 45
+    opened = started = False
+    while monotonic() < deadline:
+        if not opened:
+            opened = click_control(window, "label", "백테스트")
+        elif not started:
+            started = click_control(window, "button", "백테스트 실행")
+        elif window.evaluate_js(
+            "document.body.innerText.includes('백테스트 저장 완료') && "
+            "document.body.innerText.includes('주문·체결 내역') && "
+            "document.body.innerText.includes('총 거래비용') && "
+            "Boolean(document.querySelector('.vega-embed canvas, .vega-embed svg'))"
+        ):
+            report.write_text(
+                "PASS: WebView2 ran the backtest, saved its report and rendered trading costs.\n",
+                encoding="utf-8",
+            )
+            return
+        sleep(0.25)
+    page_text = window.evaluate_js("document.body.innerText.slice(0, 3500)")
+    raise RuntimeError(f"WebView2 백테스트 확인 실패.\n{page_text}")
+
+
 def verify_window(window: webview.Window, report: Path) -> None:
     try:
         if not window.events.loaded.wait(timeout=25):
             raise RuntimeError("내장 WebView에 화면을 불러오지 못했습니다.")
         if os.environ.get("STOCK_TRADING_SMOKE_MODELS") == "1":
             verify_models(window, report)
+            return
+        if os.environ.get("STOCK_TRADING_SMOKE_BACKTEST") == "1":
+            verify_backtest(window, report)
             return
         deadline = monotonic() + 45
         opened_data = False

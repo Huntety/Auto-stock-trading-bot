@@ -2,9 +2,11 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from backtest_fixtures import seed_backtest
 from streamlit.testing.v1 import AppTest
 
 from trading_system.application.demo_jobs import DemoJobs, JobKind, JobStatus
+from trading_system.data.model_store import read_json
 from trading_system.data.universe_files import UniverseStore
 from trading_system.domain.market import Market, TradingStatus
 from trading_system.domain.universe import (
@@ -49,6 +51,7 @@ def test_all_pages_open_with_source_label(app: AppTest, page: str) -> None:
         "특징 분석": "TOSS",
         "모델 학습": "연구 모델",
         "예측 모니터": "연구 예측",
+        "백테스트": "이벤트 백테스트",
     }.get(page, "MOCK")
     assert any(badge in item.value for item in app.markdown)
 
@@ -126,18 +129,24 @@ def test_collection_can_be_started_and_canceled(app: AppTest) -> None:
     assert jobs.get(JobKind.COLLECTION).status is JobStatus.CANCELED
 
 
-def test_completed_backtest_displays_metrics_and_charts(app: AppTest) -> None:
-    now = [10.0]
-    app.session_state["demo_jobs"] = DemoJobs(clock=lambda: now[0])
+def test_completed_backtest_displays_metrics_and_charts(
+    app: AppTest,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    seed_backtest(tmp_path)
+    monkeypatch.setenv("STOCK_TRADING_DATA_ROOT", str(tmp_path))
     app.sidebar.radio(key="navigation").set_value("백테스트").run()
-    app.button(key="backtest-start").click().run()
-    assert len(app.metric) == 0
-
-    now[0] += 5
-    app.run()
+    assert not app.button(key="backtest-run").disabled
+    app.number_input(key="backtest-slip").set_value(25.0)
+    app.button(key="backtest-run").click().run()
     assert not app.exception
     assert len(app.get("vega_lite_chart")) == 2
     assert "최대 낙폭" in [item.label for item in app.metric]
+    (report,) = (tmp_path / "backtest/runs").glob("*.json")
+    saved = read_json(report)
+    assert saved["request"]["policy"]["slippage_bps"] == 25.0
+    assert saved["metrics"]["fills"] > 0 and saved["metrics"]["slippage"] > 0
 
 
 def test_live_controls_are_inactive(app: AppTest) -> None:

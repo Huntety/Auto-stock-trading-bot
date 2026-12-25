@@ -3,27 +3,25 @@ from pathlib import Path
 
 import streamlit as st
 
+from trading_system.application.backtest_service import BacktestService
 from trading_system.application.demo_dashboard import (
     DEMO_DATE,
     STARTING_VALUE,
     DemoDashboard,
 )
 from trading_system.application.demo_jobs import (
-    BacktestInputs,
     DemoJobs,
     JobKind,
-    JobStatus,
 )
 from trading_system.application.model_service import ModelService
 from trading_system.domain.market import Market
 from trading_system.domain.trading import RunMode
 from trading_system.infrastructure.settings import ConfigurationError
+from trading_system.ui.backtest import backtest_screen
 from trading_system.ui.components import (
-    DRAWDOWN_COLOR,
     TableRow,
     equity_chart,
     job_panel,
-    line_chart,
     show_table,
 )
 from trading_system.ui.market_data import live_data
@@ -190,70 +188,14 @@ def prediction_monitor(service: DemoDashboard, _jobs: DemoJobs) -> None:
     prediction_monitor_screen(ModelService(root, settings.models))
 
 
-def backtest(service: DemoDashboard, jobs: DemoJobs) -> None:
-    a, b, c, d = st.columns(4)
-    strategy = a.selectbox("전략", ("모멘텀", "동일 비중"), key="backtest-strategy")
-    sessions = b.selectbox("구간 (예시 관측일)", (20, 40, 65), index=2, key="backtest-period")
-    capital = c.number_input(
-        "초기 자본 (원)",
-        min_value=1_000_000,
-        max_value=1_000_000_000,
-        value=STARTING_VALUE,
-        step=1_000_000,
-        key="backtest-capital",
-    )
-    fee = d.number_input(
-        "거래비용 (bp)",
-        min_value=0,
-        max_value=200,
-        value=15,
-        step=1,
-        key="backtest-fee",
-    )
-    with st.container(border=True):
-        job = job_panel(jobs, JobKind.BACKTEST, BacktestInputs(strategy, sessions, capital, fee))
-    if job.status is not JobStatus.COMPLETED or not isinstance(job.inputs, BacktestInputs):
-        st.caption("예시 실행을 시작하면 선택한 조건의 성과 화면을 확인할 수 있습니다.")
+def backtest(service: DemoDashboard, _jobs: DemoJobs) -> None:
+    try:
+        settings = service.settings()
+    except (ConfigurationError, OSError) as error:
+        st.error(f"설정을 불러오지 못했습니다. {error}")
         return
-
-    result = service.backtest(job.inputs)
-    st.caption(
-        f"{job.inputs.strategy} · {result.points[0].session:%Y.%m.%d}–"
-        f"{result.points[-1].session:%Y.%m.%d} · 예시 자본 ₩{job.inputs.initial_cash:,}"
-    )
-    metrics = st.columns(4)
-    metrics[0].metric("누적 수익률", f"{result.total_return:+.2%}")
-    metrics[1].metric("최대 낙폭", f"{result.max_drawdown:.2%}")
-    metrics[2].metric("거래비용", f"₩{result.costs:,}")
-    metrics[3].metric("체결 횟수", result.trades)
-    with st.container(border=True):
-        st.subheader("포트폴리오 · 벤치마크")
-        equity_chart(result.points)
-    with st.container(border=True):
-        st.subheader("낙폭 추이")
-        line_chart(
-            [
-                {"날짜": point.session.isoformat(), "구분": "낙폭", "값": point.drawdown}
-                for point in result.points
-            ],
-            title="낙폭",
-            colors={"낙폭": DRAWDOWN_COLOR},
-            height=145,
-            filled=True,
-        )
-    st.subheader("월별 수익률")
-    show_table(
-        [
-            {
-                "월": month,
-                "수익률": f"{value:+.2%}",
-                "기간 최대 낙폭": f"{result.drawdown_by_month[month]:.2%}",
-            }
-            for month, value in result.monthly_returns.items()
-        ]
-    )
-    with st.expander("주문 내역 양식 예시"):
-        show_orders(service)
+    root = Path(environ.get("STOCK_TRADING_DATA_ROOT", str(settings.data_root)))
+    backtest_screen(BacktestService(root), settings.backtest)
 
 
 def paper_trading(service: DemoDashboard, _jobs: DemoJobs) -> None:

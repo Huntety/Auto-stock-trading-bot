@@ -4,6 +4,7 @@ from typing import cast
 
 import yaml
 
+from trading_system.domain.backtest import Allocation, BacktestPolicy
 from trading_system.domain.models import ModelPolicy
 from trading_system.domain.trading import RunMode
 from trading_system.domain.universe import UniversePolicy
@@ -27,6 +28,7 @@ class Settings:
     strategy: StrategySettings
     universe: UniversePolicy = UniversePolicy()
     models: ModelPolicy = ModelPolicy()
+    backtest: BacktestPolicy = BacktestPolicy()
 
     @property
     def state_path(self) -> Path:
@@ -72,6 +74,23 @@ def load_model_policy(raw: object) -> ModelPolicy:
         raise ConfigurationError(f"models: {error}") from error
 
 
+def load_backtest_policy(raw: object) -> BacktestPolicy:
+    defaults = asdict(BacktestPolicy())
+    supplied = required_mapping(raw, "backtest", set(), optional=frozenset(defaults))
+    try:
+        for name, value in supplied.items():
+            if name == "allocation":
+                supplied[name] = Allocation(str(value))
+            elif name in {"settlement_days", "holding_days", "max_positions", "emergency_stop"}:
+                if type(value) is not type(defaults[name]):
+                    raise ValueError(f"{name} has an invalid type")
+            elif type(value) not in (int, float):
+                raise ValueError(f"{name} must be numeric")
+        return BacktestPolicy(**(defaults | supplied))
+    except ValueError as error:
+        raise ConfigurationError(f"backtest: {error}") from error
+
+
 def load_settings(path: Path) -> Settings:
     path = path.resolve()
     try:
@@ -83,7 +102,7 @@ def load_settings(path: Path) -> Settings:
         raw,
         "config",
         {"mode", "storage", "strategy"},
-        optional=frozenset({"universe", "models"}),
+        optional=frozenset({"universe", "models", "backtest"}),
     )
     raw_mode = config["mode"]
     if not isinstance(raw_mode, str):
@@ -122,10 +141,12 @@ def load_settings(path: Path) -> Settings:
         )
 
     models = load_model_policy(config.get("models", {}))
+    backtest = load_backtest_policy(config.get("backtest", {}))
     return Settings(
         mode=mode,
         data_root=(path.parent / root).resolve(),
         strategy=StrategySettings(horizons, minimum, maximum),
         universe=policy,
         models=models,
+        backtest=backtest,
     )
