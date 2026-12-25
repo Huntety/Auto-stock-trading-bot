@@ -61,8 +61,9 @@ DATA_PAGES = {
     "예측 모니터",
     "백테스트",
     "검증·비교",
+    "모의투자",
 }
-MODE_LABELS = {"모의투자": "PAPER", "실전 거래": "LIVE"}
+MODE_LABELS = {"실전 거래": "LIVE"}
 
 
 def run() -> None:

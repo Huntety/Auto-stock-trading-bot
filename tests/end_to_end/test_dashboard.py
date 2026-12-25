@@ -20,8 +20,9 @@ PROJECT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
-def app(monkeypatch: pytest.MonkeyPatch) -> AppTest:
+def app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> AppTest:
     monkeypatch.chdir(PROJECT)
+    monkeypatch.setenv("STOCK_TRADING_DATA_ROOT", str(tmp_path))
     return AppTest.from_file(str(PROJECT / "dashboard.py"), default_timeout=20).run()
 
 
@@ -54,6 +55,7 @@ def test_all_pages_open_with_source_label(app: AppTest, page: str) -> None:
         "예측 모니터": "연구 예측",
         "백테스트": "이벤트 백테스트",
         "검증·비교": "연구 검증",
+        "모의투자": "가상 계좌",
     }.get(page, "MOCK")
     assert any(badge in item.value for item in app.markdown)
 

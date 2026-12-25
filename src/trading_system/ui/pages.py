@@ -27,6 +27,7 @@ from trading_system.ui.components import (
 )
 from trading_system.ui.market_data import live_data
 from trading_system.ui.models import model_training_screen, prediction_monitor_screen
+from trading_system.ui.paper import paper_screen
 from trading_system.ui.research import feature_screen
 from trading_system.ui.universe import universe_screen
 from trading_system.ui.validation import validation_screen
@@ -213,20 +214,14 @@ def validation(service: DemoDashboard, _jobs: DemoJobs) -> None:
 
 
 def paper_trading(service: DemoDashboard, _jobs: DemoJobs) -> None:
-    account_metrics(service)
-    st.info("가상 계좌 예시 · 주문 기능은 모의투자 엔진 연결 단계에서 제공됩니다.")
-    with st.container(border=True):
-        st.subheader("보유 종목")
-        show_holdings(service)
-    with st.container(border=True):
-        st.subheader("모의 주문 내역")
-        status = st.segmented_control(
-            "주문 상태",
-            ("전체", "체결", "미체결"),
-            key="paper-status",
-            default="전체",
-        )
-        show_orders(service, status or "전체")
+    try:
+        settings = service.settings()
+    except (ConfigurationError, OSError) as error:
+        st.error(f"설정을 불러오지 못했습니다. {error}")
+        return
+    root = Path(environ.get("STOCK_TRADING_DATA_ROOT", str(settings.data_root)))
+    home = Path(environ.get("STOCK_TRADING_HOME", str(service.config_path.resolve().parent.parent)))
+    paper_screen(root, home, settings.paper)
 
 
 def live_trading(_service: DemoDashboard, _jobs: DemoJobs) -> None:

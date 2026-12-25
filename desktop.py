@@ -116,6 +116,35 @@ def verify_validation(window: webview.Window, report: Path) -> None:
     raise RuntimeError(f"WebView2 모델 검증 확인 실패.\n{page_text}")
 
 
+def verify_paper(window: webview.Window, report: Path, *, restored: bool) -> None:
+    controls = [("label", "모의투자", "")]
+    if not restored:
+        controls.extend(
+            (
+                ("button", "가상 호가 적용", "가상 계좌"),
+                ("button", "가상 주문 전송", "가상 호가 저장 완료"),
+            )
+        )
+    controls.append(
+        ("button", "원장 대조", "가상 체결 내역" if restored else "주문과 잔고 저장 완료")
+    )
+    deadline = monotonic() + 55
+    step = 0
+    while monotonic() < deadline:
+        if step < len(controls):
+            selector, label, ready = controls[step]
+            if not ready or window.evaluate_js(f"document.body.innerText.includes('{ready}')"):
+                step += int(click_control(window, selector, label))
+        elif window.evaluate_js(
+            "document.body.innerText.includes('저장 복구 확인 · 체결 1건 · 보유 1종목')"
+        ):
+            report.write_text("PASS: Paper account ledger and positions agree.\n", encoding="utf-8")
+            return
+        sleep(0.25)
+    page_text = window.evaluate_js("document.body.innerText.slice(0, 3500)")
+    raise RuntimeError(f"WebView2 모의 계좌 확인 실패. 단계 {step}\n{page_text}")
+
+
 def verify_window(window: webview.Window, report: Path) -> None:
     try:
         if not window.events.loaded.wait(timeout=25):
@@ -128,6 +157,10 @@ def verify_window(window: webview.Window, report: Path) -> None:
             return
         if os.environ.get("STOCK_TRADING_SMOKE_VALIDATION") == "1":
             verify_validation(window, report)
+            return
+        paper_mode = os.environ.get("STOCK_TRADING_SMOKE_PAPER")
+        if paper_mode in ("1", "restore"):
+            verify_paper(window, report, restored=paper_mode == "restore")
             return
         deadline = monotonic() + 45
         opened_data = False

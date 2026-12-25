@@ -184,6 +184,7 @@ class DemoDashboard:
                 "storage": {"root": str(settings.data_root)},
                 "universe": asdict(settings.universe),
                 "models": asdict(settings.models),
+                "paper": asdict(settings.paper),
                 "backtest": {
                     **asdict(settings.backtest),
                     "allocation": settings.backtest.allocation.value,

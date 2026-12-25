@@ -40,6 +40,11 @@ JSON으로 저장합니다. `ModelStore`는 훈련 날짜·특징 스키마·평
 분리 이력을 `data/validation`에 저장합니다. 시간 순서 검증의 비교 재생은 Phase 6
 `BacktestEngine`과 체결·리스크 설정을 공유합니다.
 
+`PaperBroker`는 `IBroker`의 계좌, 주문, 상태 조회와 취소를 SQLite 가상 계좌에 적용합니다.
+토스증권 호가 어댑터는 시세만 읽어 `PaperQuote`를 만들고, 체결 엔진은 저장된 호가와
+주문으로 현금, 보유분 및 체결 원장을 함께 갱신합니다. `PaperStore`는 모드 메타데이터와
+트랜잭션을 이용해 주문 복구와 동시 접근을 지원합니다.
+
 `RunMode`는 Phase 0에서 `BACKTEST`와 `PAPER`를 받습니다. SQLite 초기화를
 실행하면 모드별 하위 디렉터리를 사용합니다. 실제 계좌 및 실전 주문 기능의 활성화는
 별도로 사용자 승인을 받습니다.

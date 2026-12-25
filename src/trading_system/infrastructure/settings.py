@@ -6,6 +6,7 @@ import yaml
 
 from trading_system.domain.backtest import Allocation, BacktestPolicy
 from trading_system.domain.models import ModelPolicy
+from trading_system.domain.paper import PaperPolicy
 from trading_system.domain.trading import RunMode
 from trading_system.domain.universe import UniversePolicy
 
@@ -29,6 +30,7 @@ class Settings:
     universe: UniversePolicy = UniversePolicy()
     models: ModelPolicy = ModelPolicy()
     backtest: BacktestPolicy = BacktestPolicy()
+    paper: PaperPolicy = PaperPolicy()
 
     @property
     def state_path(self) -> Path:
@@ -91,6 +93,20 @@ def load_backtest_policy(raw: object) -> BacktestPolicy:
         raise ConfigurationError(f"backtest: {error}") from error
 
 
+def load_paper_policy(raw: object) -> PaperPolicy:
+    defaults = asdict(PaperPolicy())
+    supplied = required_mapping(raw, "paper", set(), optional=frozenset(defaults))
+    for name, value in supplied.items():
+        if type(defaults[name]) is int:
+            positive_integer(value, f"paper.{name}")
+        elif type(value) not in (int, float):
+            raise ConfigurationError(f"paper.{name} must be numeric")
+    try:
+        return PaperPolicy(**(defaults | supplied))
+    except ValueError as error:
+        raise ConfigurationError(f"paper: {error}") from error
+
+
 def load_settings(path: Path) -> Settings:
     path = path.resolve()
     try:
@@ -102,7 +118,7 @@ def load_settings(path: Path) -> Settings:
         raw,
         "config",
         {"mode", "storage", "strategy"},
-        optional=frozenset({"universe", "models", "backtest"}),
+        optional=frozenset({"universe", "models", "backtest", "paper"}),
     )
     raw_mode = config["mode"]
     if not isinstance(raw_mode, str):
@@ -149,4 +165,5 @@ def load_settings(path: Path) -> Settings:
         universe=policy,
         models=models,
         backtest=backtest,
+        paper=load_paper_policy(config.get("paper", {})),
     )

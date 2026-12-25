@@ -48,3 +48,11 @@ backtest:
   min_edge_bps: 0.0
   emergency_stop: false
   allocation: 동일 비중
+
+paper:
+  initial_cash: 10000000
+  buy_fee_bps: 15.0
+  sell_fee_bps: 15.0
+  tax_bps: 20.0
+  slippage_bps: 10.0
+  quote_max_age_seconds: 60

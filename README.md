@@ -7,7 +7,8 @@ Windows 앱은 토스증권 일봉·수급·지수 수집과 KRX 거래대금 �
 **예측 모니터**에서 모델 버전을 선택해 결과를 저장할 수 있습니다.
 **백테스트**에서 일봉으로 다음 시가 체결을 재생하고 거래비용과 리스크 제한을 확인할 수 있습니다.
 **검증·비교**에서 워크포워드, Purged CV와 최종 홀드아웃으로 모델·벤치마크를 비교합니다.
-대시보드와 모의투자 거래 내역에는 Mock 예시가 표시됩니다.
+**모의투자**에서 가상 주문과 체결을 관리하고, 재시작 후 잔고와 미체결 주문을 이어서 볼 수 있습니다.
+대시보드의 예시 계좌에는 Mock 데이터가 표시됩니다.
 
 ## Windows 앱 실행
 
@@ -73,5 +74,6 @@ GitHub Actions는 Windows와 Ubuntu에서 같은 검사를 실행하도록 구�
 - [Phase 5 · 모델 학습과 예측](docs/phase-05/README.md)
 - [Phase 6 · 이벤트 백테스트와 리스크](docs/phase-06/README.md)
 - [Phase 7 · 워크포워드, Purged CV와 모델 비교](docs/phase-07/README.md)
+- [Phase 8 · PaperBroker와 모의투자](docs/phase-08/README.md)
 
 각 단계의 구현, 테스트 결과와 확인 방법은 해당 단계의 README에 추가합니다.
