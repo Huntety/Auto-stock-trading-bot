@@ -1,3 +1,4 @@
+import gzip
 import json
 from datetime import date
 from pathlib import Path
@@ -220,6 +221,38 @@ def test_forbidden_does_not_retry_or_expose_secret() -> None:
         client.get("/api/v1/stocks", {"symbols": SYMBOL}, group="stock", stop=Event())
     assert calls == ["/oauth2/token"]
     assert "fixture-secret" not in str(error.value)
+
+
+def test_gzip_response_and_documented_expired_token_are_supported() -> None:
+    def zipped(payload: object, status: int = 200) -> HttpResponse:
+        body = gzip.compress(json.dumps(payload).encode())
+        return HttpResponse(status, {"content-encoding": "gzip"}, body)
+
+    calls: list[tuple[str, str]] = []
+
+    def transport(
+        method: str, target: str, headers: dict[str, str], body: bytes | None
+    ) -> HttpResponse:
+        assert headers["Accept-Encoding"] == "gzip"
+        calls.append((method, headers.get("Authorization", "")))
+        if target == "/oauth2/token":
+            token = "initial" if len(calls) == 1 else "replacement"
+            return zipped({"access_token": token, "expires_in": 3600})
+        if headers["Authorization"] == "Bearer initial":
+            return zipped({"code": "expired-token"}, 401)
+        return zipped({"result": [{"symbol": SYMBOL}]})
+
+    client = TossClient(CREDENTIALS, transport)
+    result, raw = client.get("/api/v1/stocks", {"symbols": SYMBOL}, group="stock", stop=Event())
+
+    assert result == [{"symbol": SYMBOL}]
+    assert json.loads(raw) == {"result": result}
+    assert calls == [
+        ("POST", ""),
+        ("GET", "Bearer initial"),
+        ("POST", ""),
+        ("GET", "Bearer replacement"),
+    ]
 
 
 def test_sqlite_guard_and_interval_gaps(tmp_path: Path) -> None:

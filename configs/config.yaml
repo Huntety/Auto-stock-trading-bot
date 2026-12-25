@@ -7,3 +7,9 @@ strategy:
   horizons: [3, 5, 10]
   min_holding_days: 3
   max_holding_days: 10
+
+universe:
+  kospi_limit: 200
+  kosdaq_limit: 100
+  window: 20
+  minimum_listing_sessions: 120

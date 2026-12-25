@@ -1,8 +1,8 @@
 # 국내 주식 자동매매 시스템
 
 KOSPI·KOSDAQ 현물 스윙 전략 개발을 위한 Python 3.12 프로젝트입니다.
-현재 Phase 2의 Windows 앱에는 토스증권 종목 정보·일봉·투자자별 수급 수집이 연결되어 있습니다.
-데이터 관리에서 수집한 자료를 열 수 있고, 다른 거래 및 전략 화면에는 Mock 예시가 표시됩니다.
+Windows 앱은 토스증권 종목 정보·일봉·수급 수집과 KRX 거래대금 기준 월별 유니버스를 제공합니다.
+거래 및 전략 화면에는 Mock 예시가 표시됩니다.
 
 ## Windows 앱 실행
 
@@ -13,6 +13,8 @@ Windows x64와 Microsoft Edge WebView2 런타임이 필요합니다.
 
 API 키를 로컬 `.env`에 넣고 앱에서 **데이터 관리 → 토스증권**을 선택합니다.
 키 등록, 허용 IP와 저장 경로는 [Phase 2 README](docs/phase-02/README.md)를 확인하세요.
+**종목 유니버스**에서 KRX API 또는 자료 ZIP으로 월별 결과를 만들고 편입·제외 사유를 봅니다.
+[Phase 3 README](docs/phase-03/README.md)에 KRX 설정 및 입력 형식이 있습니다.
 
 ## Phase 0 CLI 확인
 
@@ -61,5 +63,6 @@ GitHub Actions는 Windows와 Ubuntu에서 같은 검사를 실행하도록 구�
 - [Phase 0 · 프로젝트 초기화](docs/phase-00/README.md)
 - [Phase 1 · 대시보드와 Windows 실행 파일](docs/phase-01/README.md)
 - [Phase 2 · 토스증권 시장 데이터 수집](docs/phase-02/README.md)
+- [Phase 3 · 거래대금 기준 월별 유니버스](docs/phase-03/README.md)
 
 각 단계의 구현, 테스트 결과와 확인 방법은 해당 단계의 README에 추가합니다.

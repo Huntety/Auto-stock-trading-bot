@@ -5,6 +5,7 @@ from typing import cast
 import yaml
 
 from trading_system.domain.trading import RunMode
+from trading_system.domain.universe import UniversePolicy
 
 
 class ConfigurationError(ValueError):
@@ -23,18 +24,25 @@ class Settings:
     mode: RunMode
     data_root: Path
     strategy: StrategySettings
+    universe: UniversePolicy = UniversePolicy()
 
     @property
     def state_path(self) -> Path:
         return self.data_root / self.mode.value.lower() / "state.sqlite3"
 
 
-def required_mapping(value: object, label: str, keys: set[str]) -> dict[str, object]:
+def required_mapping(
+    value: object,
+    label: str,
+    keys: set[str],
+    *,
+    optional: frozenset[str] = frozenset(),
+) -> dict[str, object]:
     if not isinstance(value, dict) or any(not isinstance(key, str) for key in value):
         raise ConfigurationError(f"{label} must be a mapping with string keys")
     mapping = cast(dict[str, object], value)
     missing = keys - mapping.keys()
-    unknown = mapping.keys() - keys
+    unknown = mapping.keys() - keys - optional
     if missing or unknown:
         raise ConfigurationError(
             f"{label} has invalid keys (missing: {sorted(missing)}, unknown: {sorted(unknown)})"
@@ -55,7 +63,12 @@ def load_settings(path: Path) -> Settings:
     except (OSError, UnicodeError, yaml.YAMLError) as error:
         raise ConfigurationError(f"could not read {path}: {error}") from error
 
-    config = required_mapping(raw, "config", {"mode", "storage", "strategy"})
+    config = required_mapping(
+        raw,
+        "config",
+        {"mode", "storage", "strategy"},
+        optional=frozenset({"universe"}),
+    )
     raw_mode = config["mode"]
     if not isinstance(raw_mode, str):
         raise ConfigurationError("mode must be BACKTEST or PAPER")
@@ -84,8 +97,17 @@ def load_settings(path: Path) -> Settings:
     if minimum > maximum:
         raise ConfigurationError("minimum holding days cannot exceed maximum holding days")
 
+    policy = UniversePolicy()
+    if "universe" in config:
+        keys = {"kospi_limit", "kosdaq_limit", "window", "minimum_listing_sessions"}
+        universe = required_mapping(config["universe"], "universe", keys)
+        policy = UniversePolicy(
+            **{field: positive_integer(universe[field], f"universe.{field}") for field in keys}
+        )
+
     return Settings(
         mode=mode,
         data_root=(path.parent / root).resolve(),
         strategy=StrategySettings(horizons, minimum, maximum),
+        universe=policy,
     )

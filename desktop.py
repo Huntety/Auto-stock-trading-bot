@@ -38,9 +38,22 @@ def verify_window(window: webview.Window, report: Path) -> None:
             raise RuntimeError("내장 WebView에 화면을 불러오지 못했습니다.")
         deadline = monotonic() + 45
         opened_data = False
+        universe_mode = os.environ.get("STOCK_TRADING_SMOKE_UNIVERSE") == "1"
+        navigation = "종목 유니버스" if universe_mode else "데이터 관리"
         expected_chart = os.environ.get("STOCK_TRADING_SMOKE_EXPECT_DATA") == "1"
         while monotonic() < deadline:
             if opened_data:
+                if universe_mode:
+                    rendered_universe = window.evaluate_js(
+                        "document.body.innerText.includes('저장된 월별 결과') && "
+                        "document.body.innerText.includes('KOSPI 편입') && "
+                        "document.body.innerText.includes('종목 검색')"
+                    )
+                    if rendered_universe:
+                        report.write_text("PASS: WebView2 rendered the saved monthly universe.\n")
+                        return
+                    sleep(0.25)
+                    continue
                 has_data_screen = window.evaluate_js(
                     "document.body.innerText.includes('실제 시장 데이터') && "
                     "document.body.innerText.includes('저장된 데이터')"
@@ -64,7 +77,7 @@ def verify_window(window: webview.Window, report: Path) -> None:
                 opened_data = bool(
                     window.evaluate_js(
                         "(() => {const item = Array.from(document.querySelectorAll('label'))"
-                        ".find(label => label.innerText.trim() === '데이터 관리');"
+                        f".find(label => label.innerText.trim() === '{navigation}');"
                         "if (!item) return false; item.click(); return true;})()"
                     )
                 )

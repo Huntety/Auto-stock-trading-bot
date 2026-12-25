@@ -1,9 +1,18 @@
+from datetime import date
 from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from trading_system.application.demo_jobs import DemoJobs, JobKind, JobStatus
+from trading_system.data.universe_files import UniverseStore
+from trading_system.domain.market import Market, TradingStatus
+from trading_system.domain.universe import (
+    UniversePolicy,
+    UniverseReason,
+    UniverseRow,
+    UniverseSnapshot,
+)
 
 PROJECT = Path(__file__).resolve().parents[2]
 
@@ -29,12 +38,12 @@ def app(monkeypatch: pytest.MonkeyPatch) -> AppTest:
         "시스템 설정",
     ],
 )
-def test_all_pages_open_with_mock_label(app: AppTest, page: str) -> None:
+def test_all_pages_open_with_source_label(app: AppTest, page: str) -> None:
     app.sidebar.radio(key="navigation").set_value(page).run()
 
     assert len(app.exception) == 0
     assert app.title[0].value == page
-    badge = "TOSS" if page == "데이터 관리" else "MOCK"
+    badge = {"데이터 관리": "TOSS", "종목 유니버스": "월별 유니버스"}.get(page, "MOCK")
     assert any(badge in item.value for item in app.markdown)
 
 
@@ -49,12 +58,52 @@ def test_overview_loads_metrics_chart_and_tables(app: AppTest) -> None:
     assert len(app.dataframe) == 2
 
 
-def test_filters_change_visible_sample_rows(app: AppTest) -> None:
+def test_monthly_filters_show_inclusion_and_removal_reasons(
+    app: AppTest,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("STOCK_TRADING_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("STOCK_TRADING_HOME", str(tmp_path))
+    store = UniverseStore(tmp_path / "universe")
+    policy = UniversePolicy()
+    included = UniverseRow(
+        Market.KOSDAQ, "000010", "Alpha", UniverseReason.SELECTED, 1, 200, 120, TradingStatus.ACTIVE
+    )
+    excluded = UniverseRow(
+        Market.KOSDAQ, "000020", "Beta", UniverseReason.WATCHLIST, status=TradingStatus.WATCHLIST
+    )
+    removed = UniverseRow(Market.KOSDAQ, "000020", "Beta", UniverseReason.SELECTED)
+    store.save(
+        UniverseSnapshot(
+            date(2026, 12, 1),
+            date(2026, 11, 30),
+            date(2026, 11, 3),
+            "fixture",
+            False,
+            policy,
+            (included, excluded),
+        )
+    )
+    store.save(
+        UniverseSnapshot(
+            date(2026, 11, 1),
+            date(2026, 10, 30),
+            date(2026, 10, 2),
+            "fixture",
+            False,
+            policy,
+            (removed,),
+        )
+    )
     app.sidebar.radio(key="navigation").set_value("종목 유니버스").run()
-    app.selectbox(key="universe-market").select("KOSDAQ").run()
-    assert len(app.dataframe[0].value) == 3
-    app.toggle(key="include-excluded").set_value(False).run()
+    assert not app.exception
     assert len(app.dataframe[0].value) == 2
+    picker = next(item for item in app.selectbox if item.label == "보기")
+    picker.select("제외").run()
+    table = app.dataframe[0].value
+    assert list(table["전월 대비"]) == ["편출"]
+    assert list(table["사유"]) == ["관리종목"]
 
 
 def test_collection_can_be_started_and_canceled(app: AppTest) -> None:

@@ -28,6 +28,7 @@ from trading_system.ui.components import (
     show_table,
 )
 from trading_system.ui.market_data import live_data
+from trading_system.ui.universe import universe_screen
 
 
 def market_filter(key: str) -> Market | None:
@@ -151,35 +152,12 @@ def data_manager(service: DemoDashboard, jobs: DemoJobs) -> None:
 
 
 def universe_monitor(service: DemoDashboard, _jobs: DemoJobs) -> None:
-    filter_column, eligibility = st.columns([1, 2])
-    with filter_column:
-        market = market_filter("universe-market")
-    with eligibility:
-        include_excluded = st.toggle("제외 종목 포함", value=True, key="include-excluded")
-    members = service.universe(market)
-    stocks = [item for item in members if include_excluded or item.membership != "제외"]
-    kospi, kosdaq, changes = st.columns(3)
-    kospi.metric(
-        "KOSPI 편입", sum(s.market is Market.KOSPI and s.membership != "제외" for s in members)
-    )
-    kosdaq.metric(
-        "KOSDAQ 편입", sum(s.market is Market.KOSDAQ and s.membership != "제외" for s in members)
-    )
-    changes.metric("신규 편입", sum(s.membership == "신규 편입" for s in members))
-    show_table(
-        [
-            {
-                "코드": stock.symbol,
-                "종목": stock.name,
-                "시장": stock.market,
-                "업종": stock.industry,
-                "20일 거래대금 중앙값": f"₩{stock.median_turnover:,}",
-                "구성": stock.membership,
-                "제외 사유": stock.reason if stock.membership == "제외" else "",
-            }
-            for stock in sorted(stocks, key=lambda item: item.median_turnover, reverse=True)
-        ]
-    )
+    try:
+        settings = service.settings()
+    except (ConfigurationError, OSError) as error:
+        st.error(f"설정을 불러오지 못했습니다. {error}")
+        return
+    universe_screen(service.config_path, settings.data_root, settings.universe)
 
 
 def stock_label(stock: SampleStock) -> str:

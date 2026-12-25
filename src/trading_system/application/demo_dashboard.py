@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from math import sin
 from pathlib import Path
@@ -182,6 +182,7 @@ class DemoDashboard:
             {
                 "mode": mode.value,
                 "storage": {"root": str(settings.data_root)},
+                "universe": asdict(settings.universe),
                 "strategy": {
                     "horizons": list(settings.strategy.horizons),
                     "min_holding_days": minimum,

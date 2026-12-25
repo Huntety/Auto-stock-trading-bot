@@ -1,7 +1,9 @@
+import gzip
 import http.client
 import json
+import zlib
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from os import environ
 from pathlib import Path
 from random import random
@@ -127,7 +129,9 @@ class TossClient:
             self._wait(stop, self._next_request.get(group, 0) - self._clock())
             self._next_request[group] = self._clock() + interval
             try:
-                response = self._transport(method, target, headers, body)
+                response = self._transport(
+                    method, target, {**headers, "Accept-Encoding": "gzip"}, body
+                )
             except (OSError, http.client.HTTPException) as error:
                 if method != "GET" or attempt == 2:
                     raise DataError(
@@ -149,6 +153,11 @@ class TossClient:
                 if delay <= 30:
                     self._wait(stop, delay)
                     continue
+            if response.headers.get("content-encoding", "").strip().lower() == "gzip":
+                try:
+                    response = replace(response, body=gzip.decompress(response.body))
+                except (OSError, EOFError, zlib.error) as error:
+                    raise DataError("토스증권 응답의 gzip 압축을 풀 수 없습니다.") from error
             return response
         raise AssertionError("request loop exhausted")
 
@@ -194,7 +203,7 @@ class TossClient:
         response = self._request(
             "GET", target, {"Authorization": f"Bearer {token.value}"}, stop, group=group
         )
-        if response.status == 401 and b"token-expired" in response.body:
+        if response.status == 401 and b"expired-token" in response.body:
             self._token = None
             token = self._access_token(stop)
             response = self._request(
