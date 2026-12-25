@@ -1,3 +1,6 @@
+from os import environ
+from pathlib import Path
+
 import streamlit as st
 
 from trading_system.application.demo_dashboard import (
@@ -10,8 +13,8 @@ from trading_system.application.demo_jobs import (
     DemoJobs,
     JobKind,
     JobStatus,
-    TrainingInputs,
 )
+from trading_system.application.model_service import ModelService
 from trading_system.domain.market import Market
 from trading_system.domain.trading import RunMode
 from trading_system.infrastructure.settings import ConfigurationError
@@ -24,6 +27,7 @@ from trading_system.ui.components import (
     show_table,
 )
 from trading_system.ui.market_data import live_data
+from trading_system.ui.models import model_training_screen, prediction_monitor_screen
 from trading_system.ui.research import feature_screen
 from trading_system.ui.universe import universe_screen
 
@@ -166,55 +170,24 @@ def feature_analysis(service: DemoDashboard, _jobs: DemoJobs) -> None:
     feature_screen(service.config_path, settings.data_root, settings.strategy.horizons)
 
 
-def model_training(_service: DemoDashboard, jobs: DemoJobs) -> None:
-    left, right = st.columns(2)
-    model = left.selectbox(
-        "모델",
-        ("모멘텀 기준 모델", "LightGBM Regressor", "LightGBM LambdaRank"),
-        key="training-model",
-    )
-    window = right.selectbox(
-        "학습 기간 예시", ("최근 3년", "최근 5년", "최근 10년"), key="training-window"
-    )
-    with st.container(border=True):
-        st.subheader("학습 진행 예시")
-        job = job_panel(jobs, JobKind.TRAINING, TrainingInputs(model, window))
-    if job.status is JobStatus.COMPLETED and isinstance(job.inputs, TrainingInputs):
-        st.success(f"{job.inputs.model} · {job.inputs.window} · 예시 결과 표시")
-        show_table(
-            [
-                {"모델": "모멘텀 기준 모델", "Rank IC 예시": 0.031, "MAE 예시": "—"},
-                {"모델": "LightGBM Regressor", "Rank IC 예시": 0.049, "MAE 예시": 0.024},
-                {"모델": "LightGBM LambdaRank", "Rank IC 예시": 0.066, "MAE 예시": "—"},
-            ]
-        )
-    st.caption("진행률과 결과는 학습 화면을 검증하기 위한 Mock 데이터입니다.")
+def model_training(service: DemoDashboard, _jobs: DemoJobs) -> None:
+    try:
+        settings = service.settings()
+    except (ConfigurationError, OSError) as error:
+        st.error(f"설정을 불러오지 못했습니다. {error}")
+        return
+    root = Path(environ.get("STOCK_TRADING_DATA_ROOT", str(settings.data_root)))
+    model_training_screen(ModelService(root, settings.models), settings.strategy.horizons)
 
 
 def prediction_monitor(service: DemoDashboard, _jobs: DemoJobs) -> None:
-    market = market_filter("prediction-market")
-    st.markdown(":green-badge[KOSPI 상승] :gray-badge[KOSDAQ 횡보]")
-    st.caption(f"{DEMO_DATE:%Y.%m.%d} 장 마감 기준 예시 · 순위 점수와 예상 수익률은 별도 값")
-    all_predictions = service.predictions()
-    rows: list[TableRow] = []
-    for rank, stock in enumerate(all_predictions, start=1):
-        if market is not None and stock.market != market:
-            continue
-        three, five, ten = stock.expected_return
-        rows.append(
-            {
-                "순위": rank,
-                "종목": stock.name,
-                "시장": stock.market,
-                "순위 점수": stock.rank_score,
-                "3일": f"{three:+.2%}",
-                "5일": f"{five:+.2%}",
-                "10일": f"{ten:+.2%}",
-                "신호 예시": stock.signal,
-                "사유": stock.reason,
-            }
-        )
-    show_table(rows)
+    try:
+        settings = service.settings()
+    except (ConfigurationError, OSError) as error:
+        st.error(f"설정을 불러오지 못했습니다. {error}")
+        return
+    root = Path(environ.get("STOCK_TRADING_DATA_ROOT", str(settings.data_root)))
+    prediction_monitor_screen(ModelService(root, settings.models))
 
 
 def backtest(service: DemoDashboard, jobs: DemoJobs) -> None:

@@ -13,3 +13,18 @@ universe:
   kosdaq_limit: 100
   window: 20
   minimum_listing_sessions: 120
+
+models:
+  seed: 42
+  rounds: 100
+  learning_rate: 0.05
+  num_leaves: 15
+  min_leaf: 10
+  min_train_days: 20
+  min_test_days: 5
+  holdout_fraction: 0.2
+  rank_horizon: 5
+  regime_horizon: 5
+  regime_threshold: 0.01
+  high_volatility: 0.25
+  logistic_alpha: 1.0

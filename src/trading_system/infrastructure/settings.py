@@ -1,9 +1,10 @@
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import cast
 
 import yaml
 
+from trading_system.domain.models import ModelPolicy
 from trading_system.domain.trading import RunMode
 from trading_system.domain.universe import UniversePolicy
 
@@ -25,6 +26,7 @@ class Settings:
     data_root: Path
     strategy: StrategySettings
     universe: UniversePolicy = UniversePolicy()
+    models: ModelPolicy = ModelPolicy()
 
     @property
     def state_path(self) -> Path:
@@ -56,6 +58,20 @@ def positive_integer(value: object, label: str) -> int:
     return value
 
 
+def load_model_policy(raw: object) -> ModelPolicy:
+    defaults = asdict(ModelPolicy())
+    supplied = required_mapping(raw, "models", set(), optional=frozenset(defaults))
+    for name, value in supplied.items():
+        if type(defaults[name]) is int:
+            positive_integer(value, f"models.{name}")
+        elif type(value) not in (int, float):
+            raise ConfigurationError(f"models.{name} must be numeric")
+    try:
+        return ModelPolicy(**(defaults | supplied))
+    except ValueError as error:
+        raise ConfigurationError(f"models: {error}") from error
+
+
 def load_settings(path: Path) -> Settings:
     path = path.resolve()
     try:
@@ -67,7 +83,7 @@ def load_settings(path: Path) -> Settings:
         raw,
         "config",
         {"mode", "storage", "strategy"},
-        optional=frozenset({"universe"}),
+        optional=frozenset({"universe", "models"}),
     )
     raw_mode = config["mode"]
     if not isinstance(raw_mode, str):
@@ -105,9 +121,11 @@ def load_settings(path: Path) -> Settings:
             **{field: positive_integer(universe[field], f"universe.{field}") for field in keys}
         )
 
+    models = load_model_policy(config.get("models", {}))
     return Settings(
         mode=mode,
         data_root=(path.parent / root).resolve(),
         strategy=StrategySettings(horizons, minimum, maximum),
         universe=policy,
+        models=models,
     )

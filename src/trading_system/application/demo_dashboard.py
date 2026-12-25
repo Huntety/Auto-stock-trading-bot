@@ -183,6 +183,7 @@ class DemoDashboard:
                 "mode": mode.value,
                 "storage": {"root": str(settings.data_root)},
                 "universe": asdict(settings.universe),
+                "models": asdict(settings.models),
                 "strategy": {
                     "horizons": list(settings.strategy.horizons),
                     "min_holding_days": minimum,

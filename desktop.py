@@ -32,10 +32,49 @@ async def serve(started: Queue[Ready | BaseException]) -> None:
     await server.stopped
 
 
+def click_control(window: webview.Window, selector: str, text: str) -> bool:
+    return bool(
+        window.evaluate_js(
+            "(() => {const item = Array.from("
+            f"document.querySelectorAll('{selector}'))"
+            f".find(control => control.innerText.trim() === '{text}' && !control.disabled);"
+            "if (!item) return false; item.click(); return true;})()"
+        )
+    )
+
+
+def verify_models(window: webview.Window, report: Path) -> None:
+    controls = (
+        ("label", "모델 학습", ""),
+        ("button", "모델 학습 시작", "저장된 실험 모델과 검증 결과"),
+        ("label", "예측 모니터", "실험 모델 저장 완료"),
+        ("button", "예측 실행 및 저장", "규칙 기반 시장 국면"),
+    )
+    deadline = monotonic() + 60
+    step = 0
+    while monotonic() < deadline:
+        if step < len(controls):
+            selector, text, ready = controls[step]
+            if not ready or window.evaluate_js(f"document.body.innerText.includes('{ready}')"):
+                step += int(click_control(window, selector, text))
+        elif window.evaluate_js("document.body.innerText.includes('예측 저장 완료')"):
+            report.write_text(
+                "PASS: WebView2 trained LightGBM and saved predictions from the saved model.\n",
+                encoding="utf-8",
+            )
+            return
+        sleep(0.25)
+    page_text = window.evaluate_js("document.body.innerText.slice(0, 3500)")
+    raise RuntimeError(f"WebView2 모델 학습·예측 확인 실패. 단계 {step}\n{page_text}")
+
+
 def verify_window(window: webview.Window, report: Path) -> None:
     try:
         if not window.events.loaded.wait(timeout=25):
             raise RuntimeError("내장 WebView에 화면을 불러오지 못했습니다.")
+        if os.environ.get("STOCK_TRADING_SMOKE_MODELS") == "1":
+            verify_models(window, report)
+            return
         deadline = monotonic() + 45
         opened_data = False
         universe_mode = os.environ.get("STOCK_TRADING_SMOKE_UNIVERSE") == "1"

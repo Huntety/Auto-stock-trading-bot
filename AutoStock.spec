@@ -1,6 +1,11 @@
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import (
+    collect_data_files,
+    collect_dynamic_libs,
+    collect_submodules,
+    copy_metadata,
+)
 
 root = Path(SPECPATH)
 datas = [
@@ -15,6 +20,7 @@ analysis = Analysis(
     [str(root / "desktop.py")],
     pathex=[str(root / "src")],
     datas=datas,
+    binaries=collect_dynamic_libs("lightgbm"),
     hiddenimports=[
         "trading_system.ui.dashboard",
         "streamlit.runtime.scriptrunner.magic_funcs",
