@@ -21,6 +21,7 @@ class DataSet(StrEnum):
     FLOW = "investor-flow"
     MASTER = "stock-master"
     DETAILS = "stock-details"
+    BENCHMARK = "benchmark-candles"
 
 
 type Cell = str | int | bool | date | datetime | Decimal | None

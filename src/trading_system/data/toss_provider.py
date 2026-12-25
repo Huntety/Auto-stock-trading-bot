@@ -244,6 +244,48 @@ class TossDataProvider:
             if oldest <= span.start:
                 return
 
+    def benchmark(self, market: Market, span: DateSpan, stop: Event) -> Iterator[list[DataRow]]:
+        pages = self._pages(
+            f"/api/v1/market-indicators/{market.value}/candles",
+            {
+                "interval": "1d",
+                "count": 200,
+                "before": datetime.combine(span.end, time.max, KST).isoformat(timespec="seconds"),
+            },
+            "candles",
+            "nextBefore",
+            "before",
+            "indicator-chart",
+            stop,
+        )
+        instrument = Instrument(market.value, market, market.value, TradingStatus.ACTIVE)
+        for page, collected in pages:
+            rows: list[DataRow] = []
+            oldest = date.max
+            for item in page:
+                session = instant(item.get("timestamp")).astimezone(KST).date()
+                oldest = min(oldest, session)
+                if span.start <= session <= span.end:
+                    rows.append(
+                        self._bar_row(
+                            item,
+                            {
+                                "key": session.isoformat(),
+                                "session": session,
+                                "collected_at": collected,
+                                "source": SOURCE,
+                            },
+                            instrument,
+                            session,
+                            collected,
+                            index=True,
+                        )
+                    )
+            if rows:
+                yield rows
+            if oldest <= span.start:
+                return
+
     @staticmethod
     def _flow_row(item: dict[str, object], common: DataRow) -> DataRow:
         updated = instant(item.get("updatedAt")).astimezone(UTC)
@@ -266,8 +308,10 @@ class TossDataProvider:
         instrument: Instrument,
         session: date,
         collected: datetime,
+        *,
+        index: bool = False,
     ) -> DataRow:
-        if item.get("currency") != "KRW":
+        if not index and item.get("currency") != "KRW":
             raise DataError("국내 일봉의 통화가 KRW가 아닙니다.")
         try:
             bar = DailyBar(

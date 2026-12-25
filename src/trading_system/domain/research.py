@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
 
 from trading_system.domain.market import Market
@@ -39,6 +39,16 @@ class ForwardLabel:
     absolute_return: float
     alpha_return: float | None = None
     rank_grade: int | None = None
+    market: Market | None = None
+    benchmark_return: float | None = None
+    available_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TimedValue:
+    session: date
+    available_at: datetime
+    value: float
 
 
 @dataclass(frozen=True, slots=True)

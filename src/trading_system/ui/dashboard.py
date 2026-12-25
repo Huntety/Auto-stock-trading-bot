@@ -70,13 +70,13 @@ def run() -> None:
         st.subheader("국내 주식 트레이딩")
         page = st.radio("화면 이동", tuple(PAGES), key="navigation", label_visibility="collapsed")
         st.divider()
-        if page not in ("데이터 관리", "종목 유니버스"):
+        if page not in ("데이터 관리", "종목 유니버스", "특징 분석"):
             st.caption(f"Mock 예시 기준일 {DEMO_DATE:%Y.%m.%d} · KST")
 
     mode = MODE_LABELS.get(page)
     if mode is not None:
         st.markdown(f":blue-badge[MOCK] :gray-badge[{mode}]")
-    elif page not in ("데이터 관리", "종목 유니버스"):
+    elif page not in ("데이터 관리", "종목 유니버스", "특징 분석"):
         st.markdown(":blue-badge[MOCK]")
     st.title(page)
     PAGES[page](service, jobs)

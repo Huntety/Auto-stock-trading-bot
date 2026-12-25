@@ -1,7 +1,8 @@
 # 국내 주식 자동매매 시스템
 
 KOSPI·KOSDAQ 현물 스윙 전략 개발을 위한 Python 3.12 프로젝트입니다.
-Windows 앱은 토스증권 종목 정보·일봉·수급 수집과 KRX 거래대금 기준 월별 유니버스를 제공합니다.
+Windows 앱은 토스증권 일봉·수급·지수 수집과 KRX 거래대금 기준 월별 유니버스를 제공합니다.
+**특징 분석**에서 시계열 특징과 절대·초과 수익률 및 순위 라벨을 확인할 수 있습니다.
 거래 및 전략 화면에는 Mock 예시가 표시됩니다.
 
 ## Windows 앱 실행
@@ -64,5 +65,6 @@ GitHub Actions는 Windows와 Ubuntu에서 같은 검사를 실행하도록 구�
 - [Phase 1 · 대시보드와 Windows 실행 파일](docs/phase-01/README.md)
 - [Phase 2 · 토스증권 시장 데이터 수집](docs/phase-02/README.md)
 - [Phase 3 · 거래대금 기준 월별 유니버스](docs/phase-03/README.md)
+- [Phase 4 · 특징과 학습용 라벨](docs/phase-04/README.md)
 
 각 단계의 구현, 테스트 결과와 확인 방법은 해당 단계의 README에 추가합니다.

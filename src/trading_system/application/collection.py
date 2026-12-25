@@ -79,9 +79,12 @@ class Collector:
         *,
         request: CollectionRequest | None = None,
         market: Market | None = None,
+        benchmark: DateSpan | None = None,
     ) -> bool:
-        if (market is None) == (request is None):
-            raise DataError("종목 목록 또는 시계열 중 하나를 선택하세요.")
+        if sum(item is not None for item in (market, request, benchmark)) != 1:
+            raise DataError("종목 목록, 지수 또는 시계열 중 하나를 선택하세요.")
+        if benchmark is not None and benchmark.end >= datetime.now(KST).date():
+            raise DataError("지수의 종료일은 어제 이전이어야 합니다.")
         if request is not None:
             symbols = tuple(dict.fromkeys(kr_symbol(value) for value in request.symbols))
             if not symbols or not request.datasets:
@@ -102,12 +105,16 @@ class Collector:
                 return False
             self._stop = Event()
             total = len(request.symbols) * len(request.datasets) if request else 1
+            if benchmark is not None:
+                total = len(Market)
             self._progress = CollectionProgress(status=CollectionStatus.RUNNING, total=total)
             if credentials != self._credentials or self._client is None:
                 self._credentials = credentials
                 self._client = TossClient(credentials, self._transport)
             provider = TossDataProvider(self._client, self.repository.archive)
-            Thread(target=self._run, args=(provider, request, market), daemon=True).start()
+            Thread(
+                target=self._run, args=(provider, request, market, benchmark), daemon=True
+            ).start()
         return True
 
     def _check_stop(self) -> None:
@@ -180,12 +187,15 @@ class Collector:
         provider: TossDataProvider,
         request: CollectionRequest | None,
         market: Market | None,
+        benchmark: DateSpan | None,
     ) -> None:
         final = CollectionStatus.DONE
         try:
             with self.repository.collection_lock():
                 if request is not None:
                     self._collect(provider, request)
+                elif benchmark is not None:
+                    self._collect_benchmarks(provider, benchmark)
                 elif market is not None:
                     self._update(current=f"{market.value} · 종목 목록")
                     saved = self.repository.preview(DataSet.MASTER, market.value, 1)
@@ -208,3 +218,21 @@ class Collector:
             self._record_error(f"저장 또는 수집 처리 오류 ({type(error).__name__}).")
             final = CollectionStatus.FAILED
         self._update(status=final)
+
+    def _collect_benchmarks(self, provider: TossDataProvider, request: DateSpan) -> None:
+        for market in Market:
+            self._check_stop()
+            self._update(current=f"{market.value} · 지수 일봉")
+            for span in self.repository.missing(DataSet.BENCHMARK, market.value, request):
+                found = False
+                for rows in provider.benchmark(market, span, self._stop):
+                    self._check_stop()
+                    self.repository.upsert(DataSet.BENCHMARK, market.value, rows)
+                    self._update(rows=self.status().rows + len(rows))
+                    found = True
+                self._check_stop()
+                if found:
+                    self.repository.mark_complete(DataSet.BENCHMARK, market.value, span)
+                else:
+                    self._record_error(f"{market.value} · {span.start}~{span.end} 지수 행 없음")
+            self._update(done=self.status().done + 1)

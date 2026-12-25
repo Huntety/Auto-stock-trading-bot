@@ -39,10 +39,38 @@ def verify_window(window: webview.Window, report: Path) -> None:
         deadline = monotonic() + 45
         opened_data = False
         universe_mode = os.environ.get("STOCK_TRADING_SMOKE_UNIVERSE") == "1"
+        research_mode = os.environ.get("STOCK_TRADING_SMOKE_RESEARCH") == "1"
         navigation = "종목 유니버스" if universe_mode else "데이터 관리"
+        if research_mode:
+            navigation = "특징 분석"
+        research_step = 0
         expected_chart = os.environ.get("STOCK_TRADING_SMOKE_EXPECT_DATA") == "1"
         while monotonic() < deadline:
             if opened_data:
+                if research_mode:
+                    if research_step < 2:
+                        target = (
+                            "불러온 일봉 미리보기" if research_step == 0 else "특징과 라벨 계산"
+                        )
+                        selector = "label" if research_step == 0 else "button"
+                        pressed = window.evaluate_js(
+                            "(() => {const item = Array.from("
+                            f"document.querySelectorAll('{selector}'))"
+                            f".find(control => control.innerText.trim() === '{target}');"
+                            "if (!item) return false; item.click(); return true;})()"
+                        )
+                        research_step += int(bool(pressed))
+                    elif window.evaluate_js(
+                        "document.body.innerText.includes('절대수익률 라벨') && "
+                        "document.body.innerText.includes('정답 라벨') && "
+                        "Boolean(document.querySelector('.vega-embed canvas, .vega-embed svg'))"
+                    ):
+                        report.write_text(
+                            "PASS: WebView2 calculated real-series features and labels.\n"
+                        )
+                        return
+                    sleep(0.25)
+                    continue
                 if universe_mode:
                     rendered_universe = window.evaluate_js(
                         "document.body.innerText.includes('저장된 월별 결과') && "

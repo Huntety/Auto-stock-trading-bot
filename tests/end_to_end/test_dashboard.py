@@ -43,7 +43,9 @@ def test_all_pages_open_with_source_label(app: AppTest, page: str) -> None:
 
     assert len(app.exception) == 0
     assert app.title[0].value == page
-    badge = {"데이터 관리": "TOSS", "종목 유니버스": "월별 유니버스"}.get(page, "MOCK")
+    badge = {"데이터 관리": "TOSS", "종목 유니버스": "월별 유니버스", "특징 분석": "TOSS"}.get(
+        page, "MOCK"
+    )
     assert any(badge in item.value for item in app.markdown)
 
 

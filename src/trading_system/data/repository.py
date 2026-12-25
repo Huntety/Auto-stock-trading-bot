@@ -25,6 +25,7 @@ NAME = [("name", pa.string()), ("market", pa.string())]
 SCHEMAS = {
     DataSet.RAW_PRICE: pa.schema([*COMMON, *OHLC, ("volume", pa.int64())]),
     DataSet.ADJUSTED_PRICE: pa.schema([*COMMON, *OHLC, ("volume", pa.int64())]),
+    DataSet.BENCHMARK: pa.schema([*COMMON, *OHLC, ("volume", pa.int64())]),
     DataSet.FLOW: pa.schema(
         [
             *COMMON,
@@ -57,7 +58,9 @@ class ParquetRepository:
         self.root = root
 
     def _path(self, dataset: DataSet, key: str) -> Path:
-        name = Market(key).value if dataset is DataSet.MASTER else kr_symbol(key)
+        name = (
+            Market(key).value if dataset in (DataSet.MASTER, DataSet.BENCHMARK) else kr_symbol(key)
+        )
         return self.root / "processed" / dataset.value / f"{name}.parquet"
 
     def keys(self, dataset: DataSet) -> list[str]:

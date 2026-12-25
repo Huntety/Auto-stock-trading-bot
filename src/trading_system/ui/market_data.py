@@ -18,6 +18,7 @@ LABELS = {
     DataSet.FLOW: "투자자별 순매수 수량",
     DataSet.MASTER: "시장별 보통주 목록",
     DataSet.DETAILS: "종목 기준정보",
+    DataSet.BENCHMARK: "시장 지수 일봉",
 }
 SERIES = (DataSet.RAW_PRICE, DataSet.ADJUSTED_PRICE, DataSet.FLOW)
 
@@ -143,12 +144,15 @@ def previews(repository: ParquetRepository) -> None:
         st.info("표시할 기록이 없습니다.")
         return
     st.caption(f"최근 {len(rows):,}행 · {rows[-1]['session']}~{rows[0]['session']} · 출처 토스증권")
-    if dataset in (DataSet.RAW_PRICE, DataSet.ADJUSTED_PRICE):
+    if dataset in (DataSet.RAW_PRICE, DataSet.ADJUSTED_PRICE, DataSet.BENCHMARK):
         points: list[TableRow] = [
             {"날짜": str(row["session"]), "구분": LABELS[dataset], "값": float(str(row["close"]))}
             for row in rows
         ]
-        line_chart(points, title="종가 (원)", colors={LABELS[dataset]: ACCENT}, axis_format=",.0f")
+        unit = "pt" if dataset is DataSet.BENCHMARK else "원"
+        line_chart(
+            points, title=f"종가 ({unit})", colors={LABELS[dataset]: ACCENT}, axis_format=",.0f"
+        )
         show_table(
             [
                 {

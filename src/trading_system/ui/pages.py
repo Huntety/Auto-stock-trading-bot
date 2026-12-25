@@ -1,12 +1,9 @@
-from statistics import correlation
-
 import streamlit as st
 
 from trading_system.application.demo_dashboard import (
     DEMO_DATE,
     STARTING_VALUE,
     DemoDashboard,
-    SampleStock,
 )
 from trading_system.application.demo_jobs import (
     BacktestInputs,
@@ -19,7 +16,6 @@ from trading_system.domain.market import Market
 from trading_system.domain.trading import RunMode
 from trading_system.infrastructure.settings import ConfigurationError
 from trading_system.ui.components import (
-    ACCENT,
     DRAWDOWN_COLOR,
     TableRow,
     equity_chart,
@@ -28,6 +24,7 @@ from trading_system.ui.components import (
     show_table,
 )
 from trading_system.ui.market_data import live_data
+from trading_system.ui.research import feature_screen
 from trading_system.ui.universe import universe_screen
 
 
@@ -160,56 +157,13 @@ def universe_monitor(service: DemoDashboard, _jobs: DemoJobs) -> None:
     universe_screen(service.config_path, settings.data_root, settings.universe)
 
 
-def stock_label(stock: SampleStock) -> str:
-    return f"{stock.name} · {stock.symbol}"
-
-
 def feature_analysis(service: DemoDashboard, _jobs: DemoJobs) -> None:
-    first, second = st.columns(2)
-    stock = first.selectbox(
-        "종목", service.universe(), format_func=stock_label, key="feature-stock"
-    )
-    feature = second.selectbox("특징", ("모멘텀", "상대 거래량", "변동성"), key="feature-group")
-    points = service.features(stock)
-    series = {
-        "모멘텀": [point.momentum for point in points],
-        "상대 거래량": [point.relative_volume for point in points],
-        "변동성": [point.volatility for point in points],
-    }
-    current = series[feature]
-    axis_format = ".2f" if feature == "상대 거래량" else ".1%"
-    with st.container(border=True):
-        st.subheader(f"{feature} 추이")
-        line_chart(
-            [
-                {"날짜": point.session.isoformat(), "구분": feature, "값": value}
-                for point, value in zip(points, current, strict=True)
-            ],
-            title=feature,
-            colors={feature: ACCENT},
-            axis_format=axis_format,
-        )
-    left, right = st.columns(2)
-    with left:
-        st.subheader("분포")
-        limits = st.columns(2)
-        limits[0].metric("최솟값", format(min(current), axis_format))
-        limits[1].metric("최댓값", format(max(current), axis_format))
-    with right:
-        st.subheader("특징 상관계수")
-        show_table(
-            [
-                {"특징": name, "선택 특징과 상관계수": round(correlation(current, values), 3)}
-                for name, values in series.items()
-            ]
-        )
-    with st.expander("예시 모델의 특징 중요도"):
-        show_table(
-            [
-                {"특징": name, "중요도 예시": weight}
-                for name, weight in zip(series, (0.52, 0.31, 0.17), strict=True)
-            ]
-        )
+    try:
+        settings = service.settings()
+    except (ConfigurationError, OSError) as error:
+        st.error(f"설정을 불러오지 못했습니다. {error}")
+        return
+    feature_screen(service.config_path, settings.data_root, settings.strategy.horizons)
 
 
 def model_training(_service: DemoDashboard, jobs: DemoJobs) -> None:
