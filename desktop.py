@@ -294,7 +294,7 @@ def verify_window(window: webview.Window, report: Path) -> None:
             if rendered:
                 if overview_mode:
                     real_series = window.evaluate_js(
-                        "document.body.innerText.includes('삼성전자') && "
+                        "document.body.innerText.includes('첫 거래일 종가 기준') && "
                         "document.body.innerText.includes('KOSDAQ') && "
                         "document.querySelectorAll('.vega-embed canvas, .vega-embed svg')"
                         ".length >= 2"

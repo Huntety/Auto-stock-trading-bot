@@ -106,12 +106,14 @@ def points(rows: list[DataRow]) -> list[TableRow]:
 
 
 def candle_chart(rows: list[TableRow]) -> None:
+    interval = max(1, (len(rows) + 3) // 5)
+    ticks = [str(row["날짜"]) for row in rows[:-1:interval]] + [str(rows[-1]["날짜"])]
     chart = alt.Chart({"values": rows}).encode(
         x=alt.X(
             "날짜:O",
             sort="ascending",
             title=None,
-            axis=alt.Axis(labelOverlap="greedy", labelAngle=-35),
+            axis=alt.Axis(values=ticks, labelExpr="slice(datum.label, 5)", labelAngle=0),
         ),
         color=alt.condition("datum.close >= datum.open", alt.value(UP), alt.value(DOWN)),
         tooltip=[
@@ -166,7 +168,7 @@ def close_caption(rows: list[TableRow]) -> None:
     latest = float(rows[-1]["close"])
     variation = ""
     if len(rows) > 1 and (previous := float(rows[-2]["close"])) > 0:
-        variation = f" · 직전 거래일 대비 {latest / previous - 1:+.2%}"
+        variation = f" · 직전 표시 종가 대비 {latest / previous - 1:+.2%}"
     st.caption(f"{rows[-1]['날짜']} 종가 · {latest:,.0f}원{variation}")
     candle_chart(rows)
 
