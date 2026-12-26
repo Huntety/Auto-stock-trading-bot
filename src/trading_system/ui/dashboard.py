@@ -54,6 +54,7 @@ PAGES: dict[str, PageRenderer] = {
 }
 
 DATA_PAGES = {
+    "대시보드",
     "데이터 관리",
     "종목 유니버스",
     "특징 분석",

@@ -6,7 +6,6 @@ import streamlit as st
 from trading_system.application.backtest_service import BacktestService
 from trading_system.application.demo_dashboard import (
     DEMO_DATE,
-    STARTING_VALUE,
     DemoDashboard,
 )
 from trading_system.application.demo_jobs import (
@@ -20,14 +19,13 @@ from trading_system.domain.trading import RunMode
 from trading_system.infrastructure.settings import ConfigurationError
 from trading_system.ui.backtest import backtest_screen
 from trading_system.ui.components import (
-    TableRow,
-    equity_chart,
     job_panel,
     show_table,
 )
 from trading_system.ui.live import live_screen
 from trading_system.ui.market_data import live_data
 from trading_system.ui.models import model_training_screen, prediction_monitor_screen
+from trading_system.ui.overview import overview_screen
 from trading_system.ui.paper import paper_screen
 from trading_system.ui.research import feature_screen
 from trading_system.ui.universe import universe_screen
@@ -39,81 +37,15 @@ def market_filter(key: str) -> Market | None:
     return None if selected == "전체" else Market(selected)
 
 
-def account_metrics(service: DemoDashboard) -> None:
-    holdings = service.holdings()
-    full_curve = service.curve()
-    equity = full_curve[-1].equity
-    previous = full_curve[-2].equity
-    cash = equity - sum(holding.market_value for holding in holdings)
-    one, two, three, four = st.columns(4, gap="small")
-    one.metric("총자산", f"₩{equity:,.0f}", f"{(equity / previous - 1):+.2%} 일간")
-    two.metric("가용 현금", f"₩{cash:,.0f}", f"{cash / equity:.1%} 비중", delta_color="off")
-    three.metric("누적 수익률", f"{equity / STARTING_VALUE - 1:+.2%}")
-    four.metric("보유 종목", f"{len(holdings)}개")
-
-
-def show_holdings(service: DemoDashboard) -> None:
-    rows: list[TableRow] = [
-        {
-            "종목": holding.stock.name,
-            "수량": holding.quantity,
-            "평가금액": f"₩{holding.market_value:,}",
-            "수익률": f"{holding.profit_rate:+.2%}",
-        }
-        for holding in service.holdings()
-    ]
-    show_table(rows)
-
-
-def show_orders(service: DemoDashboard, status: str = "전체", limit: int | None = None) -> None:
-    rows: list[TableRow] = [
-        {
-            "거래일": order.session.isoformat(),
-            "종목": order.name,
-            "구분": order.side,
-            "수량": order.quantity,
-            "가격": f"₩{order.price:,}",
-            "상태": order.status,
-        }
-        for order in service.orders()
-        if status == "전체" or order.status == status
-    ]
-    show_table(rows[:limit])
-
-
 def overview(service: DemoDashboard, _jobs: DemoJobs) -> None:
-    account_metrics(service)
-    main, side = st.columns([2.5, 1], gap="medium")
-    with main, st.container(border=True):
-        heading, filter_column = st.columns([2.5, 1.3])
-        heading.subheader("포트폴리오 추이")
-        window = filter_column.segmented_control(
-            "표시 기간",
-            ("1개월", "3개월"),
-            default="3개월",
-            key="dashboard-window",
-            label_visibility="collapsed",
-        )
-        full = service.curve()
-        equity_chart(full[-20:] if window == "1개월" else full)
-    with side, st.container(border=True):
-        st.subheader("시장 국면")
-        full = service.curve()
-        kospi_change = full[-1].kospi / full[-2].kospi - 1
-        kosdaq_change = full[-1].kosdaq / full[-2].kosdaq - 1
-        st.markdown(f"**KOSPI**　:green-badge[상승]　{kospi_change:+.2%}")
-        st.markdown(f"**KOSDAQ**　:gray-badge[횡보]　{kosdaq_change:+.2%}")
-        st.divider()
-        st.progress(0.37, text="시장 위험도 · 37 / 100")
-        st.caption("예시 시장 국면과 위험도")
-
-    positions, activity = st.columns([1, 1.45], gap="medium")
-    with positions, st.container(border=True):
-        st.subheader("보유 종목")
-        show_holdings(service)
-    with activity, st.container(border=True):
-        st.subheader("최근 주문")
-        show_orders(service, limit=3)
+    try:
+        settings = service.settings()
+    except (ConfigurationError, OSError) as error:
+        st.error(f"설정을 불러오지 못했습니다. {error}")
+        return
+    root = Path(environ.get("STOCK_TRADING_DATA_ROOT", str(settings.data_root)))
+    home = Path(environ.get("STOCK_TRADING_HOME", str(service.config_path.resolve().parent.parent)))
+    overview_screen(root, home)
 
 
 def data_manager(service: DemoDashboard, jobs: DemoJobs) -> None:

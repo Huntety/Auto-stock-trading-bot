@@ -3,7 +3,6 @@ from collections.abc import Sequence
 import altair as alt
 import streamlit as st
 
-from trading_system.application.demo_dashboard import CurvePoint
 from trading_system.application.demo_jobs import (
     BacktestInputs,
     DemoJobs,
@@ -77,25 +76,6 @@ def line_chart(
         .configure_legend(labelColor="#C4D1E1", labelFontSize=11, symbolStrokeWidth=2.5)
     )
     st.altair_chart(chart, width="stretch", theme=None)
-
-
-def equity_chart(points: Sequence[CurvePoint], *, height: int = 240) -> None:
-    if not points:
-        return
-    base = points[0]
-    colors = {"포트폴리오": ACCENT, "KOSPI": KOSPI_COLOR, "KOSDAQ": KOSDAQ_COLOR}
-    rows: list[TableRow] = []
-    for point in points:
-        values = (
-            point.equity / base.equity - 1,
-            point.kospi / base.kospi - 1,
-            point.kosdaq / base.kosdaq - 1,
-        )
-        rows.extend(
-            {"날짜": point.session.isoformat(), "구분": name, "값": value}
-            for name, value in zip(colors, values, strict=True)
-        )
-    line_chart(rows, title="누적 수익률", colors=colors, height=height)
 
 
 def job_panel(

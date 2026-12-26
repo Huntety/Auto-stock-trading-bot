@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, datetime, time
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,10 @@ from streamlit.testing.v1 import AppTest
 
 from trading_system.application.demo_jobs import DemoJobs, JobKind, JobStatus
 from trading_system.data.model_store import read_json
-from trading_system.data.universe_files import UniverseStore
+from trading_system.data.public_universe import CACHE, price_cache_path
+from trading_system.data.repository import ParquetRepository
+from trading_system.data.types import KST, DataRow, DataSet
+from trading_system.data.universe_files import UniverseStore, atomic_json
 from trading_system.domain.market import Market, TradingStatus
 from trading_system.domain.universe import (
     UniversePolicy,
@@ -48,6 +52,7 @@ def test_all_pages_open_with_source_label(app: AppTest, page: str) -> None:
     assert len(app.exception) == 0
     assert app.title[0].value == page
     badge = {
+        "대시보드": "실제 시장 데이터",
         "데이터 관리": "TOSS",
         "종목 유니버스": "월별 유니버스",
         "특징 분석": "TOSS",
@@ -61,15 +66,84 @@ def test_all_pages_open_with_source_label(app: AppTest, page: str) -> None:
     assert any(badge in item.value for item in app.markdown)
 
 
-def test_overview_loads_metrics_chart_and_tables(app: AppTest) -> None:
+def test_overview_shows_empty_market_when_prices_have_not_been_collected(app: AppTest) -> None:
     assert [item.label for item in app.metric] == [
-        "총자산",
-        "가용 현금",
-        "누적 수익률",
-        "보유 종목",
+        "KOSPI",
+        "KOSDAQ",
+        "월별 유니버스",
+        "정식 학습 자료",
     ]
-    assert len(app.get("vega_lite_chart")) == 1
-    assert len(app.dataframe) == 2
+    assert not app.get("vega_lite_chart")
+    assert any("종목 일봉을 수집" in item.value for item in app.info)
+    assert all("MOCK" not in item.value for item in app.markdown)
+
+
+def test_overview_switches_between_saved_toss_and_portal_stocks(
+    app: AppTest, tmp_path: Path
+) -> None:
+    days = (date(2026, 12, 22), date(2026, 12, 23))
+    first, last = days
+    repo = ParquetRepository(tmp_path / "toss")
+    rows: list[DataRow] = [
+        {
+            "key": day.isoformat(),
+            "session": day,
+            "source": "fixture",
+            "available_at": datetime.combine(day, time(20), KST),
+            "collected_at": datetime.combine(day, time(20), KST),
+            "open": Decimal(value),
+            "high": Decimal(value + 100),
+            "low": Decimal(value - 100),
+            "close": Decimal(value + 30),
+            "volume": 1000,
+        }
+        for day, value in zip(days, (123_000, 124_000), strict=True)
+    ]
+    repo.upsert(DataSet.RAW_PRICE, "005930", rows)
+    for market in Market:
+        repo.upsert(DataSet.BENCHMARK, market.value, rows)
+    store = UniverseStore(tmp_path / "universe")
+    store.save(
+        UniverseSnapshot(
+            first.replace(day=1),
+            date(2026, 11, 30),
+            date(2026, 11, 3),
+            "fixture",
+            True,
+            UniversePolicy(),
+            (
+                UniverseRow(Market.KOSPI, "005930", "삼성전자", UniverseReason.SELECTED),
+                UniverseRow(Market.KOSDAQ, "247540", "에코프로비엠", UniverseReason.SELECTED),
+            ),
+        )
+    )
+    for day in days:
+        atomic_json(
+            price_cache_path(store.root / CACHE, day),
+            [
+                {
+                    "basDt": day.strftime("%Y%m%d"),
+                    "srtnCd": "247540",
+                    "mrktCtg": "KOSDAQ",
+                    "mkp": "87000",
+                    "hipr": "89000",
+                    "lopr": "86000",
+                    "clpr": "88000",
+                    "trqu": "100",
+                    "trPrc": "8700000",
+                }
+            ],
+        )
+    app.run()
+    assert not app.exception
+    assert len(app.get("vega_lite_chart")) == 2
+    assert app.selectbox(key="overview-stock").value == "005930"
+    assert any(f"{last} 종가 · 124,030원" in item.value for item in app.caption)
+    app.selectbox(key="overview-stock").select("247540").run()
+    assert not app.exception
+    assert app.selectbox(key="overview-source-247540").value == "공공데이터포털"
+    assert any(f"{last} 종가 · 88,000원" in item.value for item in app.caption)
+    assert list(app.dataframe[0].value["코드"]) == ["247540"]
 
 
 def test_monthly_filters_show_inclusion_and_removal_reasons(

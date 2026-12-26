@@ -234,6 +234,7 @@ def verify_window(window: webview.Window, report: Path) -> None:
             navigation = "특징 분석"
         research_step = 0
         expected_chart = os.environ.get("STOCK_TRADING_SMOKE_EXPECT_DATA") == "1"
+        overview_mode = os.environ.get("STOCK_TRADING_SMOKE_OVERVIEW") == "1"
         while monotonic() < deadline:
             if opened_data:
                 if research_mode:
@@ -286,11 +287,23 @@ def verify_window(window: webview.Window, report: Path) -> None:
                 sleep(0.25)
                 continue
             rendered = window.evaluate_js(
-                "document.body.innerText.includes('포트폴리오 추이') && "
-                "document.body.innerText.includes('최근 주문') && "
-                "Boolean(document.querySelector('.vega-embed canvas, .vega-embed svg'))"
+                "document.body.innerText.includes('실제 시장 데이터') && "
+                "document.body.innerText.includes('종목 시세') && "
+                "document.body.innerText.includes('자동 수집')"
             )
             if rendered:
+                if overview_mode:
+                    real_series = window.evaluate_js(
+                        "document.body.innerText.includes('삼성전자') && "
+                        "document.body.innerText.includes('KOSDAQ') && "
+                        "document.querySelectorAll('.vega-embed canvas, .vega-embed svg')"
+                        ".length >= 2"
+                    )
+                    if real_series:
+                        report.write_text("PASS: WebView2 rendered saved market data.\n")
+                        return
+                    sleep(0.25)
+                    continue
                 opened_data = bool(
                     window.evaluate_js(
                         "(() => {const item = Array.from(document.querySelectorAll('label'))"
