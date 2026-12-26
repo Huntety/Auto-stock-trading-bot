@@ -18,7 +18,11 @@ def prepare_data(
     *,
     preview_symbol: str | None,
     universe_zip: Path | None,
+    public_data_key: str | None = None,
+    status_csv: Path | None = None,
 ) -> dict[str, object]:
+    if signal_time.utcoffset() is not None:
+        raise DataError("신호 시각을 시간대 표시 없이 KST HH:MM으로 입력하세요.")
     root = settings.data_root
     store = UniverseStore(root / "universe")
     months = []
@@ -28,12 +32,20 @@ def prepare_data(
         if month == span.end.replace(day=1):
             break
         month = date(month.year + month.month // 12, month.month % 12 + 1, 1)
-    if universe_zip is not None:
+    if universe_zip is not None or public_data_key is not None:
         if len(months) != 1:
-            raise DataError("ZIP을 가져올 때는 기간을 한 달 안으로 지정하세요.")
-        UniverseRefresh(store, settings.universe).import_bundle(
-            months[0], universe_zip.read_bytes()
-        )
+            raise DataError("유니버스를 생성할 때는 기간을 한 달 안으로 지정하세요.")
+        refresh = UniverseRefresh(store, settings.universe)
+        if universe_zip is not None:
+            refresh.import_bundle(months[0], universe_zip.read_bytes())
+        else:
+            assert public_data_key is not None
+            refresh.collect(
+                months[0],
+                public_data_key,
+                status_csv.read_bytes() if status_csv is not None else None,
+                public=True,
+            )
 
     universe: dict[str, object] = {}
     missing = []

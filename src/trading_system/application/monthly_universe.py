@@ -32,6 +32,7 @@ class MonthlyInputs:
     listings: Sequence[Listing]
     turnover: Sequence[Turnover]
     source: str
+    incomplete: bool = False
 
 
 def previous_month(month: date) -> date:
@@ -95,7 +96,7 @@ class MonthlyUniverse:
 
         candidate: dict[Market, list[UniverseRow]] = {market: [] for market in Market}
         rejected: list[UniverseRow] = []
-        unverified = False
+        unverified = inputs.incomplete
         for key, stock in listings.items():
             days = len(sessions) - bisect_left(sessions, stock.listed_at)
             history = values.get(key, {})

@@ -10,6 +10,7 @@ from uuid import UUID
 
 from trading_system.application.paper_checks import check_paper_quote, restore_paper_check
 from trading_system.application.prepare_data import prepare_data
+from trading_system.data.public_data_http import load_public_data_key
 from trading_system.data.toss_http import TossClient, TossCredentials
 from trading_system.data.toss_paper import TossPaperFeed
 from trading_system.data.types import DataError, DateSpan
@@ -30,7 +31,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     preparation.add_argument("--start", required=True, type=date.fromisoformat)
     preparation.add_argument("--end", required=True, type=date.fromisoformat)
     preparation.add_argument("--signal-time", type=time.fromisoformat, default=time(21))
-    preparation.add_argument("--universe-zip", type=Path)
+    source = preparation.add_mutually_exclusive_group()
+    source.add_argument("--universe-zip", type=Path)
+    source.add_argument("--public-data", action="store_true")
+    preparation.add_argument("--status-csv", type=Path)
     preparation.add_argument("--preview-symbol")
     preparation.add_argument("--report", type=Path)
 
@@ -49,12 +53,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         settings = load_settings(args.config)
         outcome: dict[str, object]
         if args.command == "prepare-data":
+            if args.status_csv is not None and not args.public_data:
+                raise DataError("--status-csv는 --public-data와 함께 사용하세요.")
             outcome = prepare_data(
                 settings,
                 DateSpan(args.start, args.end),
                 args.signal_time,
                 preview_symbol=args.preview_symbol,
                 universe_zip=args.universe_zip,
+                public_data_key=(
+                    load_public_data_key(args.config.resolve().parent.parent)
+                    if args.public_data
+                    else None
+                ),
+                status_csv=args.status_csv,
             )
             print_report(outcome, args.report)
             return 0 if outcome["outcome"] in ("training", "preview") else 2

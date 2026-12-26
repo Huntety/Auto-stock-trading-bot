@@ -7,6 +7,7 @@ import streamlit as st
 from trading_system.application.monthly_universe import previous_month
 from trading_system.application.universe_refresh import UniverseRefresh
 from trading_system.data.krx_universe import load_krx_key
+from trading_system.data.public_data_http import KEY_NAME, load_public_data_key
 from trading_system.data.types import KST, DataError
 from trading_system.data.universe_files import UniverseStore
 from trading_system.domain.market import Market
@@ -43,7 +44,34 @@ def generate(service: UniverseRefresh, home: Path) -> None:
         return
     month = month.replace(day=1)
     status = service.status()
-    zip_tab, api_tab = st.tabs(("자료 ZIP", "기존 KRX Open API"))
+    public_tab, zip_tab, api_tab = st.tabs(("공공데이터포털", "자료 ZIP", "기존 KRX Open API"))
+    with public_tab:
+        portal_key = load_public_data_key(home)
+        if not portal_key:
+            st.info(f"프로젝트 .env에 공공데이터포털 인증키 {KEY_NAME}을 설정하세요.")
+        st.markdown(
+            "[주식시세정보](https://www.data.go.kr/data/15094808/openapi.do) · "
+            "[KRX상장종목정보](https://www.data.go.kr/data/15094775/openapi.do) · "
+            "[주식발행정보](https://www.data.go.kr/data/15043423/openapi.do)"
+        )
+        portal_status = st.file_uploader(
+            "선정 기준일 거래 상태 CSV",
+            type="csv",
+            key="universe-public-status-csv",
+            help="기준일 상태를 확인하지 못한 순위 대상이 있으면 예비 결과로 저장합니다.",
+        )
+        if st.button(
+            "공공데이터포털에서 수집하고 생성",
+            key="universe-public",
+            disabled=not portal_key or status.running,
+        ):
+            service.start(
+                month,
+                portal_key,
+                portal_status.getvalue() if portal_status is not None else None,
+                public=True,
+            )
+            st.rerun()
     with api_tab:
         key = load_krx_key(home)
         if not key:
@@ -81,7 +109,7 @@ def generate(service: UniverseRefresh, home: Path) -> None:
             st.rerun()
         if current.running:
             st.progress(current.completed / current.required, text=current.message)
-            if st.button("KRX 수집 중지", key="universe-cancel"):
+            if st.button("수집 중지", key="universe-cancel"):
                 service.stop()
         elif current.error:
             st.error(current.message)
@@ -94,7 +122,7 @@ def generate(service: UniverseRefresh, home: Path) -> None:
 def display_snapshot(store: UniverseStore) -> None:
     months = store.months()
     if not months:
-        st.info("저장된 월별 결과가 없습니다. 자료 ZIP을 가져와 생성하세요.")
+        st.info("저장된 월별 결과가 없습니다. 공공데이터포털이나 자료 ZIP으로 생성하세요.")
         return
     st.subheader("저장된 월별 결과")
     month_col, market_col, filter_col = st.columns(3)
@@ -109,7 +137,7 @@ def display_snapshot(store: UniverseStore) -> None:
     if selected is None:
         return
     if selected.preliminary:
-        st.warning("예비 결과 · 일부 종목의 기준일 거래 상태가 확인되지 않았습니다.")
+        st.warning("예비 결과 · 기준일 종목 정보 또는 거래 상태가 일부 확인되지 않았습니다.")
     st.caption(
         f"기준일 {selected.cutoff} · 거래대금 관측 {selected.window_start}~{selected.cutoff}"
         f" · 출처 {selected.source}"

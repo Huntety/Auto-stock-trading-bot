@@ -21,7 +21,7 @@ Windows x64와 Microsoft Edge WebView2 런타임이 필요합니다.
 
 API 키를 로컬 `.env`에 넣고 앱에서 **데이터 관리 → 토스증권**을 선택합니다.
 키 등록, 허용 IP와 저장 경로는 [Phase 2 README](docs/phase-02/README.md)를 확인하세요.
-**종목 유니버스**에서 자료 ZIP으로 월별 결과를 만들고 편입·제외 사유를 봅니다.
+**종목 유니버스**에서 공공데이터포털 API 또는 자료 ZIP으로 월별 결과를 만들고 편입·제외 사유를 봅니다.
 [Phase 3 README](docs/phase-03/README.md)에 KRX 설정 및 입력 형식이 있습니다.
 [Phase 11 README](docs/phase-11/README.md)에서 실제 자료 준비와 토스 호가 모의투자 검증을 확인할 수 있습니다.
 

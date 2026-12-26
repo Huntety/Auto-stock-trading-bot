@@ -9,6 +9,13 @@ from typing import cast
 
 from trading_system.application.features import INVESTORS, MACRO_SERIES
 from trading_system.data.krx_universe import TRADES, krx_trade, parsed_rows
+from trading_system.data.public_data_http import PublicDataset
+from trading_system.data.public_universe import (
+    CACHE,
+    cached_rows,
+    price_cache_path,
+    public_turnover,
+)
 from trading_system.data.repository import ParquetRepository
 from trading_system.data.types import DataError, DataSet, kr_symbol
 from trading_system.data.universe_files import csv_rows
@@ -63,8 +70,8 @@ def read_turnover(
     root: Path, sessions: Iterable[date], symbols: Mapping[Market, set[str]]
 ) -> dict[str, dict[date, TimedValue]]:
     data: dict[str, dict[date, TimedValue]] = defaultdict(dict)
-    for market, codes in symbols.items():
-        for day in sessions:
+    for day in sessions:
+        for market, codes in symbols.items():
             path = root / "universe/krx-cache" / TRADES[market] / f"{day.isoformat()}.json"
             if not path.exists():
                 continue
@@ -81,6 +88,16 @@ def read_turnover(
                 raise DataError(
                     f"KRX 거래대금 캐시를 읽을 수 없습니다. {market.value} {day}"
                 ) from error
+        path = price_cache_path(root / "universe" / CACHE, day)
+        if path.is_file():
+            available = datetime.fromtimestamp(path.stat().st_mtime, UTC)
+            rows = cached_rows(path, day, PublicDataset.PRICES)
+            for value in public_turnover(rows, day):
+                if value.symbol not in symbols.get(value.market, set()) or value.won is None:
+                    continue
+                original = data[value.symbol].get(day)
+                if original is None or original.available_at > available:
+                    data[value.symbol][day] = TimedValue(day, available, float(value.won))
     return dict(data)
 
 
