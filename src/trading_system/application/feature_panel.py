@@ -31,7 +31,7 @@ class FeatureData:
 
 def safe_bar(series: Mapping[date, DailyBar], day: date, cutoff: datetime) -> DailyBar | None:
     bar = series.get(day)
-    return bar if bar is not None and bar.available_at <= cutoff else None
+    return bar if bar is not None and bar.collected_at <= cutoff else None
 
 
 def amount(series: Mapping[date, TimedValue], day: date, cutoff: datetime) -> float | None:

@@ -1,6 +1,6 @@
 import json
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import altair as alt
@@ -11,7 +11,12 @@ from trading_system.application.validation_service import ValidationService
 from trading_system.data.model_store import ResearchBundle, research_bundles
 from trading_system.data.types import KST, DataError
 from trading_system.domain.market import Market
-from trading_system.domain.validation import ValidationMethod, ValidationPolicy, ValidationTask
+from trading_system.domain.validation import (
+    AdvancedPolicy,
+    ValidationMethod,
+    ValidationPolicy,
+    ValidationTask,
+)
 from trading_system.ui.components import ACCENT, show_table
 
 ERRORS = (DataError, OSError, ValueError, lgb.basic.LightGBMError)
@@ -27,6 +32,7 @@ def validation_screen(service: ValidationService, horizons: tuple[int, ...]) -> 
     method = st.selectbox("검증 방식", tuple(ValidationMethod), key="study-method")
     bundle = None
     interval: tuple[date, ...] = ()
+    benchmark_cutoff = time(21)
     features: list[str] = []
     if chosen_task is ValidationTask.STOCKS:
         sources = research_bundles(service.root, training_only=True)
@@ -49,6 +55,8 @@ def validation_screen(service: ValidationService, horizons: tuple[int, ...]) -> 
             key="study-market-range",
         )
         interval = selected if isinstance(selected, tuple) else ()
+        benchmark_cutoff = st.time_input("지수 신호 시각 (KST)", time(21), key="study-regime-clock")
+        benchmark_cutoff = benchmark_cutoff or time(21)
     if method is ValidationMethod.PURGED_CV:
         st.caption("검증 전후 자료를 사용하는 연구 교차검증입니다. 폴드 뒤 엠바고를 적용합니다.")
     elif method is ValidationMethod.HOLDOUT:
@@ -57,6 +65,17 @@ def validation_screen(service: ValidationService, horizons: tuple[int, ...]) -> 
         )
     else:
         st.caption("당시 확정된 과거 라벨만으로 폴드마다 새로 학습하고 이후 거래일을 예측합니다.")
+
+    advanced = (
+        st.checkbox(
+            "고급 모델·PPO 비교" if chosen_task is ValidationTask.STOCKS else "Gaussian HMM 비교",
+            key="study-advanced",
+            disabled=method is ValidationMethod.PURGED_CV,
+        )
+        and method is not ValidationMethod.PURGED_CV
+    )
+    if advanced and chosen_task is ValidationTask.STOCKS:
+        st.caption("LSTM·Transformer는 수익률을 학습하고, PPO는 단일 보유 구간 정책을 비교합니다.")
 
     with st.form("validation-settings"):
         a, b, c = st.columns(3)
@@ -76,6 +95,7 @@ def validation_screen(service: ValidationService, horizons: tuple[int, ...]) -> 
         horizon = None
         top_k = 5
         omitted: list[str] = []
+        window, epochs = 8, 10
         replay = False
         if chosen_task is ValidationTask.STOCKS:
             horizon = a.selectbox(
@@ -91,6 +111,9 @@ def validation_screen(service: ValidationService, horizons: tuple[int, ...]) -> 
                 key="study-replay",
             )
             omitted = st.multiselect("비교에서 제외할 특징", features, key="study-ablation")
+            if advanced:
+                window = b.number_input("시계열 길이", 3, 30, window, key="advanced-window")
+                epochs = c.number_input("고급 모델 학습 반복", 1, 40, epochs, key="advanced-epochs")
         ready = (
             bundle is not None and horizon is not None and bool(features)
             if chosen_task is ValidationTask.STOCKS
@@ -109,12 +132,24 @@ def validation_screen(service: ValidationService, horizons: tuple[int, ...]) -> 
             with st.spinner("폴드마다 학습하고 같은 거래일의 벤치마크와 비교하는 중입니다."):
                 if bundle is not None and horizon is not None:
                     report = runner.stock_study(
-                        bundle, settings, horizon, top_k, ablated=frozenset(omitted), replay=replay
+                        bundle,
+                        settings,
+                        horizon,
+                        top_k,
+                        ablated=frozenset(omitted),
+                        replay=replay,
+                        advanced=AdvancedPolicy(window=window, epochs=epochs) if advanced else None,
                     )
                 elif len(interval) == 2:
                     market = Market.KOSPI if chosen_task is ValidationTask.KOSPI else Market.KOSDAQ
                     report = runner.regime_study(
-                        market, settings, interval[0], interval[1], as_of=datetime.now(UTC)
+                        market,
+                        settings,
+                        interval[0],
+                        interval[1],
+                        as_of=datetime.now(UTC),
+                        advanced=advanced,
+                        signal_time=benchmark_cutoff,
                     )
                 else:
                     raise DataError("검증 자료를 선택하세요.")
@@ -158,6 +193,9 @@ def render_report(report: dict[str, Any]) -> None:
         f"{method} · {label} · {report['horizon']}거래일 · 평가 {test_days}일 · "
         f"자료 {source['start']} ~ {source['end']}"
     )
+    if report.get("advanced"):
+        total = sum(fold.get("fit_seconds", 0) for fold in report["folds"])
+        st.caption(f"고급 실험 · 폴드 학습 및 평가 {total:.2f}초")
     for note in report["notes"]:
         st.info(note)
     if method == ValidationMethod.PURGED_CV:

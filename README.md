@@ -9,6 +9,7 @@ Windows 앱은 토스증권 일봉·수급·지수 수집과 KRX 거래대금 �
 **검증·비교**에서 워크포워드, Purged CV와 최종 홀드아웃으로 모델·벤치마크를 비교합니다.
 **모의투자**에서 가상 주문과 체결을 관리하고, 재시작 후 잔고와 미체결 주문을 이어서 볼 수 있습니다.
 **실전 거래**에서 토스증권 계좌·잔고·주문 상태를 조회하고, 주문 이벤트와 비상 중지를 확인할 수 있습니다.
+**검증·비교**의 고급 실험에서 LSTM·Transformer·Gaussian HMM과 PPO-Clip을 기준 모델과 비교할 수 있습니다.
 대시보드의 예시 계좌에는 Mock 데이터가 표시됩니다.
 
 ## Windows 앱 실행
@@ -77,5 +78,6 @@ GitHub Actions는 Windows와 Ubuntu에서 같은 검사를 실행하도록 구�
 - [Phase 7 · 워크포워드, Purged CV와 모델 비교](docs/phase-07/README.md)
 - [Phase 8 · PaperBroker와 모의투자](docs/phase-08/README.md)
 - [Phase 9 · 실전 연동과 주문 상태 복구](docs/phase-09/README.md)
+- [Phase 10 · 수집 최적화와 고급 모델 비교](docs/phase-10/README.md)
 
 각 단계의 구현, 테스트 결과와 확인 방법은 해당 단계의 README에 추가합니다.

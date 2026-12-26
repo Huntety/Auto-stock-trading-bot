@@ -7,6 +7,7 @@ from typing import Any
 from trading_system.application.backtest_engine import BacktestEngine
 from trading_system.application.backtest_service import BacktestService
 from trading_system.application.model_training import StockSample
+from trading_system.application.sequence_networks import LSTM, TRANSFORMER
 from trading_system.application.validation_stocks import EQUAL, MOMENTUM, RANK, RETURNS
 from trading_system.data.research_inputs import read_bars
 from trading_system.data.types import DataError, DataSet
@@ -67,7 +68,9 @@ def replay_scores(
     result = []
     for scenario, settings in profiles.items():
         # Evaluate the same signal ranking in each scenario, with a shared sizing/execution policy.
-        for name in (RANK, RETURNS, MOMENTUM, EQUAL):
+        for name in (RANK, RETURNS, MOMENTUM, EQUAL, LSTM, TRANSFORMER):
+            if name not in predictions:
+                continue
             signals = {
                 day: {symbol: Signal(score, None) for symbol, score in values.items()}
                 for day, values in predictions[name].items()

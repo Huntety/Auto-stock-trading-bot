@@ -45,7 +45,7 @@ def feature_screen(config_file: Path, data_root: Path, horizons: tuple[int, ...]
         left, right, clock = st.columns(3)
         start = left.date_input("신호 시작일", today - timedelta(days=30), max_value=today)
         end = right.date_input("신호 종료일", today - timedelta(days=1), max_value=today)
-        signal = clock.time_input("신호 시각 (KST)", time(20, 0))
+        signal = clock.time_input("신호 시각 (KST)", time(21, 0))
         universe = st.checkbox("검증된 월별 유니버스 사용")
         symbol = st.selectbox("표시할 종목", symbols, key="feature-live-symbol")
         mode = st.radio("특징 가격 시점", ("시점 검증", "불러온 일봉 미리보기"), horizontal=True)
@@ -90,11 +90,10 @@ def benchmark_panel(service: ResearchService, home: Path) -> None:
         start = left.date_input(
             "지수 시작일",
             today - timedelta(days=125),
-            max_value=today - timedelta(days=1),
+            max_value=today,
         )
-        end = right.date_input(
-            "지수 종료일", today - timedelta(days=1), max_value=today - timedelta(days=1)
-        )
+        end = right.date_input("지수 종료일", today - timedelta(days=1), max_value=today)
+        capture_close = st.checkbox("오늘 지수 마감 관측 · KST 20:30 이후")
         if credentials is None:
             st.caption("지수를 수집하려면 프로젝트 .env에 토스증권 API 키가 필요합니다.")
         if (
@@ -108,7 +107,9 @@ def benchmark_panel(service: ResearchService, home: Path) -> None:
             and end is not None
         ):
             try:
-                collector.start(credentials, benchmark=DateSpan(start, end))
+                collector.start(
+                    credentials, benchmark=DateSpan(start, end), capture_close=capture_close
+                )
             except DataError as error:
                 st.error(str(error))
             else:

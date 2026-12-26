@@ -63,12 +63,9 @@ def live_data(config_file: Path, data_root: Path) -> None:
         )
         today = datetime.now(KST).date()
         left, right = st.columns(2)
-        start = left.date_input(
-            "시작일", today - timedelta(days=90), max_value=today - timedelta(days=1)
-        )
-        end = right.date_input(
-            "종료일", today - timedelta(days=1), max_value=today - timedelta(days=1)
-        )
+        start = left.date_input("시작일", today - timedelta(days=90), max_value=today)
+        end = right.date_input("종료일", today - timedelta(days=1), max_value=today)
+        capture_close = st.checkbox("오늘 마감 관측 · KST 20:30 이후")
         sets = st.multiselect(
             "수집 항목",
             SERIES,
@@ -94,6 +91,7 @@ def live_data(config_file: Path, data_root: Path) -> None:
                 collector.start(
                     credentials,
                     request=CollectionRequest(symbols, tuple(sets), DateSpan(start, end), refresh),
+                    capture_close=capture_close,
                 )
             except DataError as error:
                 st.error(str(error))

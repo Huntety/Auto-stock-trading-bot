@@ -202,9 +202,7 @@ class TossDataProvider:
                     "symbol": symbol,
                     "interval": "1d",
                     "count": 200,
-                    "before": datetime.combine(span.end, time.max, KST).isoformat(
-                        timespec="seconds"
-                    ),
+                    **self._candle_cutoff(span),
                     "adjusted": "true" if dataset is DataSet.ADJUSTED_PRICE else "false",
                 },
                 "candles",
@@ -244,13 +242,19 @@ class TossDataProvider:
             if oldest <= span.start:
                 return
 
+    @staticmethod
+    def _candle_cutoff(span: DateSpan) -> dict[str, str]:
+        if span.end == datetime.now(KST).date():
+            return {}
+        return {"before": datetime.combine(span.end, time.max, KST).isoformat(timespec="seconds")}
+
     def benchmark(self, market: Market, span: DateSpan, stop: Event) -> Iterator[list[DataRow]]:
         pages = self._pages(
             f"/api/v1/market-indicators/{market.value}/candles",
             {
                 "interval": "1d",
                 "count": 200,
-                "before": datetime.combine(span.end, time.max, KST).isoformat(timespec="seconds"),
+                **self._candle_cutoff(span),
             },
             "candles",
             "nextBefore",

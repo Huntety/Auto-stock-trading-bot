@@ -41,16 +41,16 @@ def generate_labels(
                 entry, exit = prices.get(entry_day), prices.get(exit_day)
                 if not entry or not exit or entry.volume <= 0 or exit.volume <= 0:
                     continue
-                available_at = max(entry.available_at, exit.available_at)
+                available_at = max(entry.collected_at, exit.collected_at)
                 if available_at > as_of:
                     continue
                 stock_return = float(exit.open / entry.open - 1)
                 benchmark = benchmark_bars.get(market, {})
                 first, last = benchmark.get(entry_day), benchmark.get(exit_day)
                 benchmark_return = None
-                if first and last and max(first.available_at, last.available_at) <= as_of:
+                if first and last and max(first.collected_at, last.collected_at) <= as_of:
                     benchmark_return = float(last.open / first.open - 1)
-                    available_at = max(available_at, first.available_at, last.available_at)
+                    available_at = max(available_at, first.collected_at, last.collected_at)
                 grouped[signal, horizon].append(
                     ForwardLabel(
                         symbol,

@@ -50,6 +50,11 @@ REST 재조회 신호로 사용합니다. `TossBroker`는 별도 승인으로 �
 영속 원장을 사용합니다. `LiveStore`는 결과 불명확 주문과 비상 중지를
 `data/live/state.sqlite3`에 보존합니다. EXE의 실전 화면은 조회 전용입니다.
 
+`Collector`는 여러 응답 페이지를 모아 Parquet에 반영하고, 원본 API 응답은 페이지별로
+보존합니다. 내용이 같은 행은 최초 관측 시각을 유지합니다. `sequence_validation`과
+`advanced_regimes`는 시간 순서 검증 폴드에서만 학습한 고급 모델을 비교합니다.
+`ppo_study`는 겹치지 않는 보유 구간을 사용하는 단일 의사결정 정책 실험입니다.
+
 `RunMode`는 Phase 0에서 `BACKTEST`와 `PAPER`를 받습니다. SQLite 초기화를
 실행하면 모드별 하위 디렉터리를 사용합니다. 실제 계좌 및 실전 주문 기능의 활성화는
 별도로 사용자 승인을 받습니다.

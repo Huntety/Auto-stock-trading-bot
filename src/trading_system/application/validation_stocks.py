@@ -13,6 +13,7 @@ from trading_system.application.model_training import (
     lightgbm_settings,
     ranking_groups,
 )
+from trading_system.application.sequence_validation import CausalWindows
 from trading_system.application.validation_metrics import (
     Metrics,
     Vector,
@@ -48,6 +49,9 @@ def stocks_for_fold(
     indices: Mapping[Market, Mapping[date, DailyBar]],
     as_of: datetime,
     ablated: frozenset[str],
+    *,
+    windows: CausalWindows | None = None,
+    keep_scores: bool = True,
 ) -> tuple[Metrics, dict[str, list[str]], dict[str, dict[date, dict[str, float]]]]:
     train = [row for day in fold.train for row in cohorts[day]]
     test = [row for day in fold.test for row in cohorts[day]]
@@ -55,6 +59,9 @@ def stocks_for_fold(
     features, rank, returns = estimate(train, test, groups, models)
     feature_sets = {"전체": features}
     variants = {RANK: rank, RETURNS: returns}
+    advanced = windows.predict(train, test, features, models.seed) if windows else {}
+    variants.update(advanced)
+    feature_sets.update({name: features for name in advanced})
     if ablated:
         without = [
             replace(
@@ -74,7 +81,7 @@ def stocks_for_fold(
     index_scores[EQUAL] = {}
     offset = 0
     baseline = float(np.median([row.target for row in train]))
-    reg_models = {name for name in variants if name.startswith(RETURNS)}
+    reg_models = {name for name in variants if name.startswith(RETURNS)} | advanced.keys()
     for day in fold.test:
         cohort = cohorts[day]
         end = offset + len(cohort)
@@ -97,10 +104,11 @@ def stocks_for_fold(
         regression_measures(metrics, MEDIAN, np.full(len(cohort), baseline), absolute)
         metrics.add(EQUAL, "평균 선행수익률", float(absolute.mean()), len(cohort))
         metrics.add(EQUAL, "평균 시장초과수익률", float(alpha.mean()), len(cohort))
-        for label, prediction in {**scores, EQUAL: np.zeros(len(cohort))}.items():
-            index_scores[label][day] = {
-                row.symbol: float(value) for row, value in zip(cohort, prediction, strict=True)
-            }
+        if keep_scores:
+            for label, prediction in {**scores, EQUAL: np.zeros(len(cohort))}.items():
+                index_scores[label][day] = {
+                    row.symbol: float(value) for row, value in zip(cohort, prediction, strict=True)
+                }
         entry, exit_day = cohort[0].entry_day, cohort[0].exit_day
         for market, series in indices.items():
             first, last = series.get(entry), series.get(exit_day)

@@ -115,7 +115,7 @@ def fit_matrix[S: Sample](split: Split[S]) -> tuple[list[str], Matrix, Matrix]:
     return names, train, test
 
 
-def load_stock_samples(bundle: ResearchBundle, horizons: set[int]) -> dict[int, list[StockSample]]:
+def stock_feature_rows(bundle: ResearchBundle) -> dict[tuple[str, date], FeatureValues]:
     bundle.require_training()
     feature_rows = bundle.rows("features")
     features = {
@@ -124,6 +124,18 @@ def load_stock_samples(bundle: ResearchBundle, horizons: set[int]) -> dict[int, 
     }
     if len(features) != len(feature_rows):
         raise DataError("특징 자료에 종목·거래일 중복이 있습니다.")
+    return features
+
+
+def load_stock_samples(
+    bundle: ResearchBundle,
+    horizons: set[int],
+    *,
+    features: Mapping[tuple[str, date], FeatureValues] | None = None,
+) -> dict[int, list[StockSample]]:
+    bundle.require_training()
+    if features is None:
+        features = stock_feature_rows(bundle)
     output: dict[int, list[StockSample]] = defaultdict(list)
     seen = set()
     for row in bundle.rows("labels", filters=[("horizon", "in", sorted(horizons))]):

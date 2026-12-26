@@ -109,8 +109,20 @@ class ParquetRepository:
             # A list is a snapshot; removed symbols must not reappear as current members.
             existing = []
         merged = {str(row["key"]): row for row in existing}
+        columns = set(SCHEMAS[dataset].names) - {"available_at", "collected_at"}
+        changed = False
         for row in rows:
-            merged[str(row["key"])] = row
+            identity = str(row["key"])
+            previous = merged.get(identity)
+            if previous is not None and all(
+                previous.get(name) == row.get(name) for name in columns
+            ):
+                # Repeated content was already observed. Keep its original point-in-time evidence.
+                continue
+            merged[identity] = row
+            changed = True
+        if not changed:
+            return
         temp = path.with_name(f".{path.stem}.{uuid4().hex}.tmp")
         try:
             table = pa.Table.from_pylist(

@@ -3,6 +3,17 @@ from datetime import date
 from enum import StrEnum
 
 
+@dataclass(frozen=True, slots=True)
+class AdvancedPolicy:
+    window: int = 8
+    width: int = 12
+    epochs: int = 10
+
+    def __post_init__(self) -> None:
+        if not (3 <= self.window <= 30 and 4 <= self.width <= 24 and 1 <= self.epochs <= 40):
+            raise ValueError("고급 모델의 시계열 길이, 은닉 크기 또는 반복 횟수 범위를 확인하세요.")
+
+
 class ValidationMethod(StrEnum):
     WALK_FORWARD = "워크포워드"
     PURGED_CV = "Purged CV"

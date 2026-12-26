@@ -1,5 +1,6 @@
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from enum import StrEnum
 from threading import Event, Lock, Thread
 from typing import TypedDict, Unpack
@@ -13,8 +14,28 @@ from trading_system.data.toss_http import (
     https_request,
 )
 from trading_system.data.toss_provider import TossDataProvider
-from trading_system.data.types import KST, DataCanceled, DataError, DataSet, DateSpan, kr_symbol
+from trading_system.data.types import (
+    KST,
+    DataCanceled,
+    DataError,
+    DataRow,
+    DataSet,
+    DateSpan,
+    kr_symbol,
+)
 from trading_system.domain.market import Instrument, Market, TradingStatus
+
+PARQUET_BATCH_ROWS = 512
+CLOSE_CAPTURE_START = time(20, 30)
+
+
+def check_capture_span(span: DateSpan, now: datetime, capture_close: bool) -> None:
+    today = now.date()
+    if capture_close:
+        if span.start != today or span.end != today or now.time() < CLOSE_CAPTURE_START:
+            raise DataError("당일 마감 관측은 KST 20:30 이후에 오늘 하루를 지정해야 합니다.")
+    elif span.end >= today:
+        raise DataError("수집 종료일은 어제 이전으로 설정하세요.")
 
 
 class CollectionStatus(StrEnum):
@@ -80,11 +101,15 @@ class Collector:
         request: CollectionRequest | None = None,
         market: Market | None = None,
         benchmark: DateSpan | None = None,
+        capture_close: bool = False,
     ) -> bool:
         if sum(item is not None for item in (market, request, benchmark)) != 1:
             raise DataError("종목 목록, 지수 또는 시계열 중 하나를 선택하세요.")
-        if benchmark is not None and benchmark.end >= datetime.now(KST).date():
-            raise DataError("지수의 종료일은 어제 이전이어야 합니다.")
+        now = datetime.now(KST)
+        if benchmark is not None:
+            check_capture_span(benchmark, now, capture_close)
+        if capture_close and market is not None:
+            raise DataError("당일 마감 관측에는 종목 시계열 또는 지수를 선택하세요.")
         if request is not None:
             symbols = tuple(dict.fromkeys(kr_symbol(value) for value in request.symbols))
             if not symbols or not request.datasets:
@@ -95,10 +120,12 @@ class Collector:
                 DataSet.FLOW,
             }:
                 raise DataError("유효한 시계열만 선택하세요.")
-            if request.span.end >= datetime.now(KST).date():
-                raise DataError("미확정 당일 기록을 피하려면 종료일을 어제 이전으로 설정하세요.")
+            check_capture_span(request.span, now, capture_close)
             request = replace(
-                request, symbols=symbols, datasets=tuple(dict.fromkeys(request.datasets))
+                request,
+                symbols=symbols,
+                datasets=tuple(dict.fromkeys(request.datasets)),
+                refresh=request.refresh or capture_close,
             )
         with self._gate:
             if self._progress.status is CollectionStatus.RUNNING:
@@ -113,7 +140,9 @@ class Collector:
                 self._client = TossClient(credentials, self._transport)
             provider = TossDataProvider(self._client, self.repository.archive)
             Thread(
-                target=self._run, args=(provider, request, market, benchmark), daemon=True
+                target=self._run,
+                args=(provider, request, market, benchmark, capture_close),
+                daemon=True,
             ).start()
         return True
 
@@ -151,12 +180,9 @@ class Collector:
                         instrument = self._instrument(provider, symbol)
                     for span in spans:
                         assert instrument is not None
-                        found = False
-                        for rows in provider.fetch(instrument, dataset, span, self._stop):
-                            self._check_stop()
-                            self.repository.upsert(dataset, symbol, rows)
-                            found = True
-                            self._update(rows=self.status().rows + len(rows))
+                        found = self._write_pages(
+                            dataset, symbol, provider.fetch(instrument, dataset, span, self._stop)
+                        )
                         self._check_stop()
                         if found:
                             end = span.end
@@ -179,6 +205,28 @@ class Collector:
                     self._record_error(f"{symbol} · {dataset.value} · {error}")
                 self._update(done=self.status().done + 1)
 
+    def _write_pages(self, dataset: DataSet, key: str, pages: Iterable[list[DataRow]]) -> bool:
+        pending: list[DataRow] = []
+        saved = 0
+
+        def flush() -> None:
+            nonlocal pending, saved
+            if pending:
+                batch, pending = pending, []
+                self.repository.upsert(dataset, key, batch)
+                saved += len(batch)
+                self._update(rows=self.status().rows + len(batch))
+
+        try:
+            for rows in pages:
+                self._check_stop()
+                pending.extend(rows)
+                if len(pending) >= PARQUET_BATCH_ROWS:
+                    flush()
+        finally:
+            flush()
+        return saved > 0
+
     def _record_error(self, message: str) -> None:
         self._update(errors=(*self.status().errors[-29:], message))
 
@@ -188,6 +236,7 @@ class Collector:
         request: CollectionRequest | None,
         market: Market | None,
         benchmark: DateSpan | None,
+        capture_close: bool,
     ) -> None:
         final = CollectionStatus.DONE
         try:
@@ -195,7 +244,7 @@ class Collector:
                 if request is not None:
                     self._collect(provider, request)
                 elif benchmark is not None:
-                    self._collect_benchmarks(provider, benchmark)
+                    self._collect_benchmarks(provider, benchmark, refresh=capture_close)
                 elif market is not None:
                     self._update(current=f"{market.value} · 종목 목록")
                     saved = self.repository.preview(DataSet.MASTER, market.value, 1)
@@ -219,17 +268,21 @@ class Collector:
             final = CollectionStatus.FAILED
         self._update(status=final)
 
-    def _collect_benchmarks(self, provider: TossDataProvider, request: DateSpan) -> None:
+    def _collect_benchmarks(
+        self, provider: TossDataProvider, request: DateSpan, *, refresh: bool
+    ) -> None:
         for market in Market:
             self._check_stop()
             self._update(current=f"{market.value} · 지수 일봉")
-            for span in self.repository.missing(DataSet.BENCHMARK, market.value, request):
-                found = False
-                for rows in provider.benchmark(market, span, self._stop):
-                    self._check_stop()
-                    self.repository.upsert(DataSet.BENCHMARK, market.value, rows)
-                    self._update(rows=self.status().rows + len(rows))
-                    found = True
+            spans = (
+                [request]
+                if refresh
+                else self.repository.missing(DataSet.BENCHMARK, market.value, request)
+            )
+            for span in spans:
+                found = self._write_pages(
+                    DataSet.BENCHMARK, market.value, provider.benchmark(market, span, self._stop)
+                )
                 self._check_stop()
                 if found:
                     self.repository.mark_complete(DataSet.BENCHMARK, market.value, span)
