@@ -167,18 +167,25 @@ def verify_live(window: webview.Window, report: Path) -> None:
 
 
 def verify_advanced(window: webview.Window, report: Path) -> None:
-    controls = (
-        ("label", "검증·비교", ""),
-        ("label", "고급 모델·PPO 비교", "연구 검증"),
-        ("button", "검증 실행", "고급 모델 학습 반복"),
-    )
-    step = 0
+    opened = started = False
     deadline = monotonic() + 65
     while monotonic() < deadline:
-        if step < len(controls):
-            selector, target, ready = controls[step]
-            if not ready or window.evaluate_js(f"document.body.innerText.includes('{ready}')"):
-                step += int(click_control(window, selector, target))
+        if not opened:
+            opened = click_control(window, "label", "검증·비교")
+        elif not started:
+            ready = window.evaluate_js("document.body.innerText.includes('고급 모델 학습 반복')")
+            if ready:
+                started = click_control(window, "button", "검증 실행")
+            else:
+                window.evaluate_js(
+                    "(() => {"
+                    "const field = Array.from("
+                    "document.querySelectorAll('[data-testid=stCheckbox]'))"
+                    ".find(node => node.innerText.includes('고급 모델·PPO 비교'));"
+                    "const control = field?.querySelector('input[type=checkbox]');"
+                    "if (control && !control.checked && !control.disabled) control.click();"
+                    "})()"
+                )
         elif window.evaluate_js(
             "document.body.innerText.includes('검증 보고서 저장 완료') && "
             "document.body.innerText.includes('고급 실험') && "
@@ -190,7 +197,7 @@ def verify_advanced(window: webview.Window, report: Path) -> None:
             return
         sleep(0.25)
     page_text = window.evaluate_js("document.body.innerText.slice(0, 3500)")
-    raise RuntimeError(f"WebView2 고급 모델 검증 실패. 단계 {step}\n{page_text}")
+    raise RuntimeError(f"WebView2 고급 모델 검증 실패. {opened=}, {started=}\n{page_text}")
 
 
 def verify_window(window: webview.Window, report: Path) -> None:
