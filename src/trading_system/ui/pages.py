@@ -25,6 +25,7 @@ from trading_system.ui.components import (
     job_panel,
     show_table,
 )
+from trading_system.ui.live import live_screen
 from trading_system.ui.market_data import live_data
 from trading_system.ui.models import model_training_screen, prediction_monitor_screen
 from trading_system.ui.paper import paper_screen
@@ -224,17 +225,15 @@ def paper_trading(service: DemoDashboard, _jobs: DemoJobs) -> None:
     paper_screen(root, home, settings.paper)
 
 
-def live_trading(_service: DemoDashboard, _jobs: DemoJobs) -> None:
-    st.warning("실전 거래 비활성화 · 토스증권 계좌 연결 대기")
-    cells = st.columns(3)
-    cells[0].metric("토스증권 연결", "연결 안 됨")
-    cells[1].metric("자동매매", "꺼짐")
-    cells[2].metric("주문", "비활성")
-    with st.container(border=True):
-        st.subheader("실전 주문과 위험 관리")
-        st.caption("실계좌 확인과 주문 제어는 실전 연동 및 별도 활성화 승인 후 사용할 수 있습니다.")
-        st.button("자동매매 활성화", disabled=True, key="live-enable")
-        st.button("비상 신규 주문 중지", disabled=True, key="live-stop")
+def live_trading(service: DemoDashboard, _jobs: DemoJobs) -> None:
+    try:
+        settings = service.settings()
+    except (ConfigurationError, OSError) as error:
+        st.error(f"설정을 불러오지 못했습니다. {error}")
+        return
+    root = Path(environ.get("STOCK_TRADING_DATA_ROOT", str(settings.data_root)))
+    home = Path(environ.get("STOCK_TRADING_HOME", str(service.config_path.resolve().parent.parent)))
+    live_screen(root, home)
 
 
 def system_settings(service: DemoDashboard, _jobs: DemoJobs) -> None:
@@ -256,7 +255,8 @@ def system_settings(service: DemoDashboard, _jobs: DemoJobs) -> None:
             "생성된 YAML을 복사할 수 있습니다. 미리보기는 사이트의 설정을 저장하지 않습니다."
         )
         a, b, c = st.columns(3)
-        selected = a.selectbox("모드 미리보기", tuple(RunMode), index=tuple(RunMode).index(mode))
+        modes = (RunMode.BACKTEST, RunMode.PAPER)
+        selected = a.selectbox("모드 미리보기", modes, index=modes.index(mode))
         minimum = b.number_input(
             "최소 보유일", min_value=1, value=strategy.min_holding_days, step=1
         )

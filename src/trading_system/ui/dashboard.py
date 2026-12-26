@@ -62,8 +62,8 @@ DATA_PAGES = {
     "백테스트",
     "검증·비교",
     "모의투자",
+    "실전 거래",
 }
-MODE_LABELS = {"실전 거래": "LIVE"}
 
 
 def run() -> None:
@@ -84,10 +84,7 @@ def run() -> None:
         if page not in DATA_PAGES:
             st.caption(f"Mock 예시 기준일 {DEMO_DATE:%Y.%m.%d} · KST")
 
-    mode = MODE_LABELS.get(page)
-    if mode is not None:
-        st.markdown(f":blue-badge[MOCK] :gray-badge[{mode}]")
-    elif page not in DATA_PAGES:
+    if page not in DATA_PAGES:
         st.markdown(":blue-badge[MOCK]")
     st.title(page)
     PAGES[page](service, jobs)

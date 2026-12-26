@@ -145,6 +145,27 @@ def verify_paper(window: webview.Window, report: Path, *, restored: bool) -> Non
     raise RuntimeError(f"WebView2 모의 계좌 확인 실패. 단계 {step}\n{page_text}")
 
 
+def verify_live(window: webview.Window, report: Path) -> None:
+    deadline = monotonic() + 45
+    opened = stopped = False
+    while monotonic() < deadline:
+        if not opened:
+            opened = click_control(window, "label", "실전 거래")
+        elif not stopped:
+            stopped = click_control(window, "button", "비상 신규 주문 중지")
+        elif window.evaluate_js(
+            "document.body.innerText.includes('비상 신규 주문 중지가 저장되었습니다') && "
+            "Array.from(document.querySelectorAll('button')).some("
+            "b => b.innerText.trim() === '자동매매 활성화' && b.disabled)"
+        ):
+            report.write_text(
+                "PASS: Live write controls stayed locked and stop persisted.\n", encoding="utf-8"
+            )
+            return
+        sleep(0.25)
+    raise RuntimeError("WebView2 실전 주문 잠금·비상 중지 확인 실패.")
+
+
 def verify_window(window: webview.Window, report: Path) -> None:
     try:
         if not window.events.loaded.wait(timeout=25):
@@ -161,6 +182,9 @@ def verify_window(window: webview.Window, report: Path) -> None:
         paper_mode = os.environ.get("STOCK_TRADING_SMOKE_PAPER")
         if paper_mode in ("1", "restore"):
             verify_paper(window, report, restored=paper_mode == "restore")
+            return
+        if os.environ.get("STOCK_TRADING_SMOKE_LIVE") == "1":
+            verify_live(window, report)
             return
         deadline = monotonic() + 45
         opened_data = False

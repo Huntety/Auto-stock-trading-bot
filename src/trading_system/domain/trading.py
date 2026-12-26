@@ -7,6 +7,7 @@ from enum import StrEnum
 class RunMode(StrEnum):
     BACKTEST = "BACKTEST"
     PAPER = "PAPER"
+    LIVE = "LIVE"
 
 
 class Side(StrEnum):

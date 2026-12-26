@@ -125,6 +125,8 @@ def load_settings(path: Path) -> Settings:
         raise ConfigurationError("mode must be BACKTEST or PAPER")
     try:
         mode = RunMode(raw_mode)
+        if mode is RunMode.LIVE:
+            raise ValueError("live is a separate desktop workflow")
     except ValueError as error:
         raise ConfigurationError("mode must be BACKTEST or PAPER") from error
 

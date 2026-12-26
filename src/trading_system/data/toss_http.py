@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from os import environ
 from pathlib import Path
 from random import random
-from threading import Event
+from threading import Event, Lock
 from time import monotonic
 from typing import Protocol, cast
 from urllib.parse import urlencode
@@ -99,6 +99,7 @@ class TossClient:
         self._transport = transport
         self._clock = clock
         self._token: AccessToken | None = None
+        self._token_lock = Lock()
         self._next_request: dict[str, float] = {}
 
     @staticmethod
@@ -123,9 +124,10 @@ class TossClient:
         body: bytes | None = None,
         *,
         group: str,
+        attempts: int = 3,
     ) -> HttpResponse:
         interval = 1.0 if group == "master" else 0.25
-        for attempt in range(3):
+        for attempt in range(attempts):
             self._wait(stop, self._next_request.get(group, 0) - self._clock())
             self._next_request[group] = self._clock() + interval
             try:
@@ -133,7 +135,7 @@ class TossClient:
                     method, target, {**headers, "Accept-Encoding": "gzip"}, body
                 )
             except (OSError, http.client.HTTPException) as error:
-                if method != "GET" or attempt == 2:
+                if method != "GET" or attempt == attempts - 1:
                     raise DataError(
                         "토스증권 연결에 실패했습니다. 네트워크 상태를 확인하세요."
                     ) from error
@@ -148,7 +150,7 @@ class TossClient:
                 self._next_request[group] = max(self._next_request[group], self._clock() + reset)
 
             retry = response.status == 429 or (method == "GET" and 500 <= response.status < 600)
-            if retry and attempt < 2:
+            if retry and attempt < attempts - 1:
                 delay = self._retry_delay(response, attempt)
                 if delay <= 30:
                     self._wait(stop, delay)
@@ -195,25 +197,55 @@ class TossClient:
         self._token = AccessToken(value, now + seconds - min(60, seconds / 2))
         return self._token
 
+    def bearer_token(self, stop: Event) -> str:
+        with self._token_lock:
+            return self._access_token(stop).value
+
+    def discard_token(self) -> None:
+        with self._token_lock:
+            self._token = None
+
     def get(
-        self, path: str, params: Mapping[str, str | int], *, group: str, stop: Event
+        self,
+        path: str,
+        params: Mapping[str, str | int],
+        *,
+        group: str,
+        stop: Event,
+        account_seq: int | None = None,
     ) -> tuple[object, bytes]:
         target = f"{path}?{urlencode(params)}" if params else path
-        token = self._access_token(stop)
-        response = self._request(
-            "GET", target, {"Authorization": f"Bearer {token.value}"}, stop, group=group
-        )
+        headers = {"Authorization": f"Bearer {self.bearer_token(stop)}"}
+        if account_seq is not None:
+            headers["X-Tossinvest-Account"] = str(account_seq)
+        response = self._request("GET", target, headers, stop, group=group)
         if response.status == 401 and b"expired-token" in response.body:
-            self._token = None
-            token = self._access_token(stop)
-            response = self._request(
-                "GET", target, {"Authorization": f"Bearer {token.value}"}, stop, group=group
-            )
+            self.discard_token()
+            headers["Authorization"] = f"Bearer {self.bearer_token(stop)}"
+            response = self._request("GET", target, headers, stop, group=group)
         if response.status != 200:
             if response.status == 401:
-                self._token = None
+                self.discard_token()
             raise TossHttpError(response.status, "데이터 조회")
         payload = self._decode(response)
         if "result" not in payload:
             raise DataError("토스증권 응답에 result 항목이 없습니다.")
         return payload["result"], response.body
+
+    def post_once(
+        self, path: str, body: Mapping[str, object], *, account_seq: int, stop: Event
+    ) -> object:
+        headers = {
+            "Authorization": f"Bearer {self.bearer_token(stop)}",
+            "X-Tossinvest-Account": str(account_seq),
+            "Content-Type": "application/json",
+        }
+        response = self._request(
+            "POST", path, headers, stop, json.dumps(body).encode("utf-8"), group="order", attempts=1
+        )
+        if response.status != 200:
+            raise TossHttpError(response.status, "주문 요청")
+        payload = self._decode(response)
+        if "result" not in payload:
+            raise DataError("토스증권 주문 응답에 result 항목이 없습니다.")
+        return payload["result"]

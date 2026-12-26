@@ -800,7 +800,7 @@ wheels = [
 
 [[package]]
 name = "stock-trading-system"
-version = "0.9.0"
+version = "0.10.0"
 source = { editable = "." }
 dependencies = [
     { name = "altair" },
@@ -813,6 +813,7 @@ dependencies = [
     { name = "scikit-learn" },
     { name = "scipy" },
     { name = "streamlit" },
+    { name = "websockets" },
 ]
 
 [package.dev-dependencies]
@@ -839,6 +840,7 @@ requires-dist = [
     { name = "scikit-learn", specifier = "==1.10.0" },
     { name = "scipy", specifier = "==1.18.1" },
     { name = "streamlit", specifier = "==1.69.0" },
+    { name = "websockets", specifier = "==17.4" },
 ]
 
 [package.metadata.requires-dev]

@@ -56,6 +56,7 @@ def test_all_pages_open_with_source_label(app: AppTest, page: str) -> None:
         "백테스트": "이벤트 백테스트",
         "검증·비교": "연구 검증",
         "모의투자": "가상 계좌",
+        "실전 거래": "조회 전용",
     }.get(page, "MOCK")
     assert any(badge in item.value for item in app.markdown)
 
@@ -159,6 +160,8 @@ def test_live_controls_are_inactive(app: AppTest) -> None:
     assert any("LIVE" in item.value for item in app.markdown)
     assert any("비활성화" in message.value for message in app.warning)
     assert app.button(key="live-enable").disabled
+    assert not app.button(key="live-stop").disabled
+    app.button(key="live-stop").click().run()
     assert app.button(key="live-stop").disabled
 
 
