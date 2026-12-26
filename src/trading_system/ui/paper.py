@@ -7,7 +7,9 @@ from uuid import uuid4
 
 import streamlit as st
 
+from trading_system.application.paper_automation import PaperAutomation, automation_path
 from trading_system.application.paper_broker import OPEN, PaperBroker
+from trading_system.data.model_store import read_json
 from trading_system.data.toss_http import TossClient, TossCredentials
 from trading_system.data.toss_paper import TossPaperFeed
 from trading_system.data.types import KST, DataError, kr_symbol
@@ -46,10 +48,13 @@ def paper_screen(root: Path, home: Path, policy: PaperPolicy) -> None:
     st.markdown(":blue-badge[가상 계좌] :gray-badge[PAPER]")
     source = st.radio(
         "시세 출처",
-        ("로컬 연습", "토스증권 실시간 호가"),
+        ("로컬 연습", "토스증권 실시간 호가", "토스증권 자동 모의투자"),
         horizontal=True,
         key="paper-source",
     )
+    if source == "토스증권 자동 모의투자":
+        automatic_screen(root, policy)
+        return
     live = source == "토스증권 실시간 호가"
     account_type = "toss" if live else "practice"
     path = root / "paper" / ("state.sqlite3" if live else "practice.sqlite3")
@@ -142,6 +147,114 @@ def paper_screen(root: Path, home: Path, policy: PaperPolicy) -> None:
             st.error(str(error))
 
     controls()
+
+
+def automatic_reports(root: Path) -> None:
+    base = root / "operations"
+    worker_report = base / "paper-auto-latest.json"
+    if worker_report.is_file():
+        data = read_json(worker_report)
+        statuses = {
+            "monitoring": "호가 감시 중",
+            "waiting-for-conditions": "조건 대기 중",
+            "session-ended": "정규장 감시 종료",
+            "monitoring-stopped": "감시 중지",
+            "market-closed": "휴장",
+        }
+        status = statuses.get(str(data.get("outcome")), "실행 결과 확인 필요")
+        st.caption(
+            f"백그라운드 · {status} · {data.get('checked_at') or data.get('session') or '—'}"
+        )
+    test_report = base / "paper-live-test-latest.json"
+    if not test_report.is_file():
+        return
+    data = read_json(test_report)
+    if data.get("outcome") == "passed":
+        balance = data["balance"]
+        st.success(
+            f"{data['session']} 장중 검증 통과 · 매수 {data['buy_shares']}주 · "
+            f"매도 {data['sell_shares']}주 · 현금 {balance['cash']:,}원 · 잔고 대조 완료"
+        )
+    elif data.get("outcome") in ("scheduled", "waiting-for-scheduled-session"):
+        st.info(f"장중 검증 예약 · {data['session']} · 삼성전자(005930)")
+    else:
+        st.warning(f"장중 검증 미완료 · {data.get('session', '—')} · {data.get('outcome', '오류')}")
+
+
+def automatic_screen(root: Path, policy: PaperPolicy) -> None:
+    st.subheader("자동 조건 주문")
+    st.caption(
+        "토스증권 정규장 호가로 지정가 도달 여부를 감시합니다. "
+        "조건마다 한 번 주문을 만들고 가상 계좌에 체결과 잔고를 저장합니다."
+    )
+    try:
+        automation = PaperAutomation(automation_path(root), policy)
+        with st.form("automatic-paper-rule"):
+            symbol_col, side_col, price_col, qty_col = st.columns(4)
+            symbol = symbol_col.text_input(
+                "종목 코드", "005930", max_chars=6, key="paper-rule-symbol"
+            )
+            side = side_col.selectbox(
+                "방향",
+                (Side.BUY, Side.SELL),
+                format_func=lambda value: "이하 매수" if value is Side.BUY else "이상 매도",
+                key="paper-rule-side",
+            )
+            price = price_col.number_input(
+                "지정가 (원)", 1, MAX_PRICE, value=None, key="paper-rule-price"
+            )
+            quantity = qty_col.number_input("수량 (주)", 1, MAX_QUANTITY, 1, key="paper-rule-qty")
+            if st.form_submit_button("자동 조건 등록", key="paper-rule-arm", type="primary"):
+                if price is None or side is None:
+                    st.warning("가상 주문의 방향과 지정가를 선택하세요.")
+                else:
+                    automation.arm(symbol, side, quantity, price)
+                    st.success("자동 조건을 저장했습니다.")
+
+        snapshot = automation.broker.snapshot()
+        records = {item.record.request.client_order_id: item.record for item in snapshot.orders}
+        rules = automation.rules()
+        waiting = {
+            rule.id: rule for rule in rules if not rule.canceled and rule.order_id not in records
+        }
+        if waiting:
+            left, right = st.columns(2)
+            rule_id = left.selectbox(
+                "취소할 대기 조건",
+                tuple(waiting),
+                format_func=lambda value: f"{waiting[value].symbol} · {waiting[value].price:,}원",
+                key="paper-rule-cancel-id",
+            )
+            if right.button("대기 조건 취소", key="paper-rule-cancel", disabled=rule_id is None):
+                assert rule_id is not None
+                automation.cancel(waiting[rule_id])
+                st.rerun()
+        show_table(
+            [
+                {
+                    "종목": rule.symbol,
+                    "조건": "이하 매수" if rule.side is Side.BUY else "이상 매도",
+                    "지정가": rule.price,
+                    "수량": rule.quantity,
+                    "상태": (
+                        "취소"
+                        if rule.canceled
+                        else LABELS[records[rule.order_id].status]
+                        if rule.order_id in records
+                        else "호가 대기"
+                    ),
+                }
+                for rule in rules
+            ],
+            empty="등록된 자동 조건이 없습니다.",
+        )
+        automatic_reports(root)
+        st.button("잔고·체결 새로고침", key="paper-automation-refresh")
+        show_account(snapshot)
+        snapshot = order_history(automation.broker, snapshot, "automatic")
+        fill_history(snapshot)
+    except ERRORS as error:
+        st.error(str(error))
 
 
 def practice_quote(broker: PaperBroker, symbol: str) -> None:

@@ -7,12 +7,14 @@ from backtest_fixtures import seed_backtest
 from streamlit.testing.v1 import AppTest
 
 from trading_system.application.demo_jobs import DemoJobs, JobKind, JobStatus
+from trading_system.application.paper_automation import PaperAutomation, automation_path
 from trading_system.data.model_store import read_json
 from trading_system.data.public_universe import CACHE, price_cache_path
 from trading_system.data.repository import ParquetRepository
 from trading_system.data.types import KST, DataRow, DataSet
 from trading_system.data.universe_files import UniverseStore, atomic_json
 from trading_system.domain.market import Market, TradingStatus
+from trading_system.domain.paper import PaperPolicy
 from trading_system.domain.universe import (
     UniversePolicy,
     UniverseReason,
@@ -237,6 +239,23 @@ def test_live_controls_are_inactive(app: AppTest) -> None:
     assert not app.button(key="live-stop").disabled
     app.button(key="live-stop").click().run()
     assert app.button(key="live-stop").disabled
+
+
+def test_auto_paper_screen_arms_a_rule_without_placing_an_immediate_order(
+    app: AppTest, tmp_path: Path
+) -> None:
+    app.sidebar.radio(key="navigation").set_value("모의투자").run()
+    app.radio(key="paper-source").set_value("토스증권 자동 모의투자").run()
+    app.number_input(key="paper-rule-price").set_value(50_000)
+    app.button(key="paper-rule-arm").click().run()
+    assert not app.exception
+    automation = PaperAutomation(automation_path(tmp_path), PaperPolicy())
+    (rule,) = automation.rules()
+    assert not rule.canceled and rule.price == 50_000 and rule.symbol == "005930"
+    assert automation.broker.order(rule.order_id) is None
+    app.button(key="paper-rule-cancel").click().run()
+    assert not app.exception
+    assert automation.rules()[0].canceled
 
 
 def test_settings_preview_preserves_project_config(app: AppTest) -> None:

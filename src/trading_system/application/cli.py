@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from contextlib import suppress
 from datetime import date, time
 from pathlib import Path
+from threading import Event
 from uuid import UUID
 
 from trading_system.application.close_capture import (
@@ -14,7 +15,12 @@ from trading_system.application.close_capture import (
     refresh_close_universe,
     scheduled_capture,
 )
-from trading_system.application.paper_checks import check_paper_quote, restore_paper_check
+from trading_system.application.paper_automation import run_paper_automation
+from trading_system.application.paper_checks import (
+    check_paper_quote,
+    restore_paper_check,
+    run_live_paper_test,
+)
 from trading_system.application.prepare_data import prepare_data
 from trading_system.data.public_data_http import load_public_data_key
 from trading_system.data.toss_http import TossClient, TossCredentials
@@ -50,6 +56,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     paper.add_argument("symbol")
     paper.add_argument("--replay", action="store_true")
     paper.add_argument("--report", type=Path)
+
+    commands.add_parser("paper-auto").add_argument("--report", type=Path)
+    live_paper_test = commands.add_parser("paper-live-test")
+    live_paper_test.add_argument("symbol")
+    live_paper_test.add_argument("--session", type=date.fromisoformat, required=True)
+    live_paper_test.add_argument("--report", type=Path)
 
     recovery = commands.add_parser("paper-restore")
     recovery.add_argument("run_id", type=UUID)
@@ -102,6 +114,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             print_report(outcome, args.report)
             return 0
+        if args.command in ("paper-auto", "paper-live-test"):
+            credentials = TossCredentials.load(args.config.resolve().parent.parent)
+            if credentials is None:
+                raise DataError("프로젝트 .env의 토스증권 Open API 키를 확인하세요.")
+            feed = TossPaperFeed(TossClient(credentials))
+            if args.command == "paper-auto":
+                path = args.report or settings.data_root / "operations/paper-auto-latest.json"
+                outcome = run_paper_automation(
+                    settings.data_root, settings.paper, feed, path, Event()
+                )
+                print_report(outcome, path)
+                return 0
+            outcome = run_live_paper_test(
+                settings.data_root, settings.paper, feed, args.symbol, args.session
+            )
+            path = args.report or settings.data_root / "operations/paper-live-test-latest.json"
+            print_report(outcome, path)
+            return 0 if outcome["outcome"] == "passed" else 2
         if args.command == "paper-restore":
             outcome = restore_paper_check(
                 settings.data_root, settings.paper, args.run_id, replay=args.replay

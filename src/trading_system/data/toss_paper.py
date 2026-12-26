@@ -1,11 +1,22 @@
+from dataclasses import dataclass
+from datetime import date, datetime
 from threading import Event
 from time import monotonic
 
 from trading_system.data.toss_http import TossClient, json_object
 from trading_system.data.toss_provider import instant, integer, objects, stock_details
-from trading_system.data.types import DataError, kr_symbol
+from trading_system.data.types import KST, DataError, kr_symbol
 from trading_system.domain.market import Instrument
 from trading_system.domain.paper import PaperQuote
+
+
+@dataclass(frozen=True, slots=True)
+class RegularSession:
+    start: datetime
+    end: datetime
+
+    def includes(self, stamp: datetime) -> bool:
+        return self.start <= stamp < self.end
 
 
 def best_level(levels: object, *, ask: bool) -> tuple[int | None, int]:
@@ -25,6 +36,32 @@ class TossPaperFeed:
     def __init__(self, client: TossClient) -> None:
         self.client = client
         self._instruments: dict[str, tuple[float, Instrument]] = {}
+
+    def regular_session(self, day: date) -> RegularSession | None:
+        raw, _ = self.client.get(
+            "/api/v1/market-calendar/KR",
+            {"date": day.isoformat()},
+            group="market-info",
+            stop=Event(),
+        )
+        today = json_object(json_object(raw).get("today"))
+        if today.get("date") != day.isoformat():
+            raise DataError("토스증권 장 캘린더의 기준일이 다릅니다.")
+        integrated = today.get("integrated")
+        if integrated is None:
+            return None
+        market = json_object(integrated).get("regularMarket")
+        if market is None:
+            return None
+        hours = json_object(market)
+        start = instant(hours.get("startTime"))
+        close = instant(hours.get("endTime"))
+        end = instant(hours.get("singlePriceAuctionStartTime") or hours.get("endTime"))
+        if not start < end <= close or any(
+            stamp.astimezone(KST).date() != day for stamp in (start, end, close)
+        ):
+            raise DataError("토스증권 정규장 운영 시각이 올바르지 않습니다.")
+        return RegularSession(start, end)
 
     def quote(self, symbol: str) -> PaperQuote:
         symbol = kr_symbol(symbol)

@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from urllib.parse import urlsplit
 
 from trading_system.data.toss_http import HttpResponse, TossClient, TossCredentials
@@ -58,3 +59,36 @@ def test_paper_feed_uses_only_token_stock_reference_and_orderbook() -> None:
         ("GET", "/api/v1/stocks"),
         ("GET", "/api/v1/orderbook"),
     ]
+
+
+def test_paper_market_calendar_honors_delayed_open_and_excludes_auction() -> None:
+    today = date(2027, 1, 4)
+    closed = date(2027, 1, 1)
+
+    def request(
+        method: str, target: str, headers: dict[str, str], body: bytes | None
+    ) -> HttpResponse:
+        if target == "/oauth2/token":
+            value: object = {"access_token": "fixture", "expires_in": 3600}
+        else:
+            assert method == "GET"
+            assert urlsplit(target).path == "/api/v1/market-calendar/KR"
+            day = today if target.endswith(str(today)) else closed
+            integrated = {
+                "regularMarket": {
+                    "startTime": "2027-01-04T10:00:00+09:00",
+                    "singlePriceAuctionStartTime": "2027-01-04T15:20:00+09:00",
+                    "endTime": "2027-01-04T15:30:00+09:00",
+                }
+            }
+            value = {
+                "result": {
+                    "today": {"date": str(day), "integrated": integrated if day == today else None}
+                }
+            }
+        return HttpResponse(200, {}, json.dumps(value).encode())
+
+    feed = TossPaperFeed(TossClient(TossCredentials("id", "secret"), request))
+    window = feed.regular_session(today)
+    assert window is not None and window.start.hour == 10 and window.end.minute == 20
+    assert feed.regular_session(closed) is None
