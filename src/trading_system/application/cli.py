@@ -1,24 +1,93 @@
 import argparse
+import json
 import sqlite3
 import sys
 from collections.abc import Sequence
+from contextlib import suppress
+from datetime import date, time
 from pathlib import Path
+from uuid import UUID
 
+from trading_system.application.paper_checks import check_paper_quote, restore_paper_check
+from trading_system.application.prepare_data import prepare_data
+from trading_system.data.toss_http import TossClient, TossCredentials
+from trading_system.data.toss_paper import TossPaperFeed
+from trading_system.data.types import DataError, DateSpan
+from trading_system.data.universe_files import atomic_json
+from trading_system.domain.paper import PaperError
 from trading_system.infrastructure.settings import ConfigurationError, load_settings
 from trading_system.infrastructure.state import StateError, initialize_state
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Stock trading system, Phase 0")
+    parser = argparse.ArgumentParser(description="Stock trading system")
     parser.add_argument("--config", type=Path, default=Path("configs/config.yaml"))
-    parser.add_argument("command", choices=("check", "init-state"), nargs="?", default="check")
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("check")
+    commands.add_parser("init-state")
+
+    preparation = commands.add_parser("prepare-data")
+    preparation.add_argument("--start", required=True, type=date.fromisoformat)
+    preparation.add_argument("--end", required=True, type=date.fromisoformat)
+    preparation.add_argument("--signal-time", type=time.fromisoformat, default=time(21))
+    preparation.add_argument("--universe-zip", type=Path)
+    preparation.add_argument("--preview-symbol")
+    preparation.add_argument("--report", type=Path)
+
+    paper = commands.add_parser("paper-check")
+    paper.add_argument("symbol")
+    paper.add_argument("--replay", action="store_true")
+    paper.add_argument("--report", type=Path)
+
+    recovery = commands.add_parser("paper-restore")
+    recovery.add_argument("run_id", type=UUID)
+    recovery.add_argument("--replay", action="store_true")
+    recovery.add_argument("--report", type=Path)
     args = parser.parse_args(argv)
 
     try:
         settings = load_settings(args.config)
+        outcome: dict[str, object]
+        if args.command == "prepare-data":
+            outcome = prepare_data(
+                settings,
+                DateSpan(args.start, args.end),
+                args.signal_time,
+                preview_symbol=args.preview_symbol,
+                universe_zip=args.universe_zip,
+            )
+            print_report(outcome, args.report)
+            return 0 if outcome["outcome"] in ("training", "preview") else 2
+        if args.command == "paper-check":
+            credentials = TossCredentials.load(args.config.resolve().parent.parent)
+            if credentials is None:
+                raise DataError("프로젝트 .env의 토스증권 Open API 키를 확인하세요.")
+            quote = TossPaperFeed(TossClient(credentials)).quote(args.symbol)
+            outcome = check_paper_quote(
+                settings.data_root, settings.paper, quote, replay=args.replay
+            )
+            print_report(outcome, args.report)
+            return 0
+        if args.command == "paper-restore":
+            outcome = restore_paper_check(
+                settings.data_root, settings.paper, args.run_id, replay=args.replay
+            )
+            print_report(outcome, args.report)
+            return 0
         if args.command == "init-state":
             initialize_state(settings)
-    except (ConfigurationError, StateError, OSError, sqlite3.Error) as error:
+    except (
+        ConfigurationError,
+        DataError,
+        PaperError,
+        StateError,
+        OSError,
+        ValueError,
+        sqlite3.Error,
+    ) as error:
+        if getattr(args, "report", None) is not None:
+            with suppress(OSError):
+                print_report({"error": str(error)}, args.report)
         print(f"Error: {error}", file=sys.stderr)
         return 1
 
@@ -31,3 +100,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         print(f"State path: {settings.state_path}")
     return 0
+
+
+def print_report(report: dict[str, object], path: Path | None) -> None:
+    if path is not None:
+        atomic_json(path, report)
+    else:
+        print(json.dumps(report, ensure_ascii=False, indent=2, default=str))

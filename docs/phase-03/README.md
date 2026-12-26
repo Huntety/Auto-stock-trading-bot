@@ -4,7 +4,7 @@
 
 1. `dist/AutoStock.exe`를 열고 **종목 유니버스 → 월별 유니버스 생성**을 선택합니다.
 2. 적용월을 고릅니다. 2026년 12월을 선택하면 2026년 11월의 마지막 거래일을 기준으로 계산합니다.
-3. **KRX Open API**에서 수집하거나 **자료 ZIP**을 올려 생성합니다.
+3. **자료 ZIP**을 올려 생성합니다. 승인된 키가 있으면 **기존 KRX Open API**로도 수집할 수 있습니다.
 4. **저장된 월별 결과**에서 월, 시장과 결과를 선택합니다. 종목명이나 코드도 검색할 수 있습니다.
    순위, 거래대금 중앙값, 편입·제외 사유와 직전 월 편출을 확인합니다. 직전 달 자료가
    준비된 경우 신규 편입·유지·편출이 나타납니다.
@@ -24,8 +24,11 @@
 
 ## KRX Open API로 수집
 
-[KRX 이용방법](https://openapi.krx.co.kr/contents/OPP/INFO/OPPINFO003.jsp)에 따라 인증키와 아래
-네 건의 사용 승인을 받은 뒤, 로컬 `.env`에 `KRX_AUTH_KEY`를 설정합니다. 토스증권 키를
+KRX는 2026-12-24에 신규 키 발급을 중단했습니다. 새로 자료를 준비하는 경우 **자료 ZIP**을 사용하세요.
+[KRX 공식 이전 공지](https://openapi.krx.co.kr/contents/OPP/MAIN/main/index.cmd)
+
+기존 키는 [KRX 이용방법](https://openapi.krx.co.kr/contents/OPP/INFO/OPPINFO003.jsp)과 아래
+네 건의 사용 승인을 확인한 뒤, 로컬 `.env`에 `KRX_AUTH_KEY`를 설정합니다. 토스증권 키를
 입력한 기존 `.env` 파일에 항목을 추가할 수 있습니다.
 
 - 유가증권·코스닥 일별매매정보 `stk_bydd_trd`, `ksq_bydd_trd`

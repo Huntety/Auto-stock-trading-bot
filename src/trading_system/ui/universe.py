@@ -43,11 +43,11 @@ def generate(service: UniverseRefresh, home: Path) -> None:
         return
     month = month.replace(day=1)
     status = service.status()
-    api_tab, zip_tab = st.tabs(("KRX Open API", "자료 ZIP"))
+    zip_tab, api_tab = st.tabs(("자료 ZIP", "기존 KRX Open API"))
     with api_tab:
         key = load_krx_key(home)
         if not key:
-            st.info("KRX Open API를 사용하려면 승인된 KRX_AUTH_KEY를 로컬 .env에 설정하세요.")
+            st.info("KRX Open API 신규 키 발급이 중단되었습니다. 자료 ZIP을 가져올 수 있습니다.")
         risk = st.file_uploader(
             "선정 기준일의 위험 상태 CSV",
             type="csv",
@@ -60,6 +60,7 @@ def generate(service: UniverseRefresh, home: Path) -> None:
             service.start(month, key, risk.getvalue() if risk is not None else None)
             st.rerun()
     with zip_tab:
+        st.caption("ZIP에는 sessions.csv, listings.csv, turnover.csv가 필요합니다.")
         archive = st.file_uploader("KRX 거래일·종목·거래대금 ZIP", type="zip", key="universe-zip")
         if st.button(
             "ZIP에서 생성", key="universe-import", disabled=archive is None or status.running
@@ -93,7 +94,7 @@ def generate(service: UniverseRefresh, home: Path) -> None:
 def display_snapshot(store: UniverseStore) -> None:
     months = store.months()
     if not months:
-        st.info("저장된 월별 결과가 없습니다. KRX Open API 또는 자료 ZIP으로 생성하세요.")
+        st.info("저장된 월별 결과가 없습니다. 자료 ZIP을 가져와 생성하세요.")
         return
     st.subheader("저장된 월별 결과")
     month_col, market_col, filter_col = st.columns(3)

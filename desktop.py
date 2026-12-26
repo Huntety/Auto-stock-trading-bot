@@ -16,6 +16,8 @@ from streamlit import config
 from streamlit.web.bootstrap import load_config_options
 from streamlit.web.server.server import Server
 
+from trading_system.application.cli import main as operations_main
+
 TITLE = "국내 주식 트레이딩"
 RESOURCE_ROOT = Path(__file__).resolve().parent
 type Ready = tuple[asyncio.AbstractEventLoop, Server, int]
@@ -364,8 +366,13 @@ def launch(smoke_report: Path | None) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--smoke-test", type=Path, metavar="REPORT")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--smoke-test", type=Path, metavar="REPORT")
+    modes.add_argument("--operations", nargs=argparse.REMAINDER)
+
     args = parser.parse_args()
+    if args.operations is not None:
+        return operations_main(args.operations)
     report = args.smoke_test.resolve() if args.smoke_test else None
     try:
         return launch(report)
