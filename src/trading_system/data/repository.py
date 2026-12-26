@@ -66,6 +66,12 @@ class ParquetRepository:
     def keys(self, dataset: DataSet) -> list[str]:
         return sorted(p.stem for p in (self.root / "processed" / dataset.value).glob("*.parquet"))
 
+    def sessions(self, dataset: DataSet, key: str) -> set[date]:
+        path = self._path(dataset, key)
+        if not path.is_file():
+            return set()
+        return set(pq.read_table(path, columns=["session"]).column("session").to_pylist())
+
     def archive(
         self, endpoint: str, params: Mapping[str, str | int], collected_at: datetime, body: bytes
     ) -> None:

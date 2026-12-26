@@ -100,3 +100,53 @@ Start-Process -FilePath $exe -Wait -ArgumentList @(
 재생 계좌를 복구할 때 `paper-restore`에 `--replay`를 지정합니다.
 Python에서는 `AutoStock.exe --operations`의 인수를 `python main.py`에 넘길 수 있습니다.
 [토스증권 공식 호가 API 규격](https://openapi.tossinvest.com/openapi-docs/latest/openapi.json)
+
+## 과거 거래 상태 자료 받기
+
+**KRX Data → 히스토리컬 데이터 → 주식 → 시장조치내역**에서 KOSPI·KOSDAQ의 시장조치 자료를 조회합니다.
+11월 30일 당시 유효했던 관리종목 지정, 매매거래정지, 정리매매, 상장폐지 상태가 필요합니다.
+이벤트 내역을 받는 경우 선정 기준일 이전에 시작됐고 당시 지속 중인 조치도 확인할 수 있는 범위를
+선택하세요. 상품 상세에서 제공 범위와 샘플을 확인할 수 있으며, KRX의 기간 선택형 자료는 구매형입니다.
+[KRX 히스토리컬 데이터](https://data.krx.co.kr/contents/RDC/DATAINFO/sub/historical.jsp)
+
+KIND의 시장조치 화면과 개별 공시로 종목별 지정·해제 시점도 대조할 수 있습니다. 거래정지 현황
+화면의 조회일 현재 목록만으로는 2026-11-30 상태 전체를 확인할 수 없습니다.
+[KRX KIND 매매거래정지](https://kind.krx.co.kr/investwarn/tradinghaltissue.do?method=searchTradingHaltIssueMain)
+
+검증한 자료를 `as_of,market,symbol,status` 열의 CSV로 변환해
+`data/research_inputs/status-2026-11-30.csv`에 저장합니다. `as_of` 값은 `2026-11-30`입니다.
+종목코드는 선행 0을 포함한 6자리이고, 상태 값은 `ACTIVE`, `WATCHLIST`, `SUSPENDED`,
+`LIQUIDATION`, `DELISTED`, `UNKNOWN`입니다. 상태가 명시적으로 확인된 종목만 정상으로 기록합니다.
+예비 순위의 편입 300개와 함께, 상태에 따라 순위에 들어올 수 있는 다른 후보도 확인합니다.
+EXE의 공공데이터포털 탭에 CSV를 올리거나, 아래 예약 작업에서 같은 이름의 파일을 읽습니다.
+
+## 매 거래일 마감 관측 자동화
+
+Windows 작업 스케줄러가 별도 창 없이 프로젝트 Python을 실행합니다. PC에서 Windows 로그인과 네트워크가
+유지되어야 하며, EXE의 화면을 열어둘 필요는 없습니다.
+
+| KST | 작업 | 결과 |
+| --- | --- | --- |
+| 18:45 | `AutoStock-CloseUniverse` | 적용월 유니버스를 준비하고 기준일 CSV가 들어온 예비 월을 재검증합니다. |
+| 20:30, 20:40, 20:50 | `AutoStock-CloseCapture` | 양 시장의 당일 지수 봉을 확인한 뒤 일봉·수급을 수집합니다. 같은 날 이미 성공한 항목의 중복 수집을 피합니다. |
+| 21:10 | `AutoStock-CloseTraining` | 검증된 월별 유니버스와 3·5·10거래일 라벨이 모두 준비된 특징을 정식 학습 묶음으로 저장합니다. |
+
+예약은 평일에 실행되며 당일 지수 봉이 없으면 종목 시계열 수집을 넘기고 다시 확인합니다.
+현재 월에 검증 결과가 나오기 전에도 예비 편입 후보의 가격을 확보합니다. 월이 바뀔 때는
+청산 라벨 계산에 필요한 최근 월의 편입 종목도 함께 관측합니다.
+21:00 KST 전 실제 응답을 받은 일봉·수급은 `data/close-capture`에 보존합니다.
+형식과 출처는 기존 토스증권 Parquet와 동일합니다. 지난 지수 일봉은 거래일 누락을 확인하는 데 사용하며
+수집 시각이 그대로 남습니다. 수급 확정치가 아직 반영되지 않은 경우 그 시점 응답의 결측을 유지합니다.
+
+검증된 월의 특징과 3·5·10거래일 청산 라벨이 모두 연결되면 EXE의 **모델 학습**에서
+`data/research/training`에 생성된 묶음을 선택할 수 있습니다. 동일한 특징·라벨은 중복 저장하지 않습니다.
+거래일별 수집 결과는 `data/operations/close-capture`, 각 작업의 최근 결과는 같은 상위 폴더의
+`capture-close-latest.json`, `refresh-close-universe-latest.json`, `prepare-close-training-latest.json`에서 확인합니다.
+
+다른 Windows 설치에서 예약 작업을 등록할 때는 Python 환경과 키를 준비한 뒤 프로젝트 폴더에서 실행합니다.
+
+```powershell
+.\scripts\register-close-tasks.ps1
+```
+
+[토스증권 공식 일봉·수급 API 명세](https://openapi.tossinvest.com/openapi-docs/latest/openapi.json)

@@ -8,6 +8,12 @@ from datetime import date, time
 from pathlib import Path
 from uuid import UUID
 
+from trading_system.application.close_capture import (
+    now_kst,
+    prepare_captured_training,
+    refresh_close_universe,
+    scheduled_capture,
+)
 from trading_system.application.paper_checks import check_paper_quote, restore_paper_check
 from trading_system.application.prepare_data import prepare_data
 from trading_system.data.public_data_http import load_public_data_key
@@ -26,6 +32,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("check")
     commands.add_parser("init-state")
+    for operation in ("capture-close", "prepare-close-training", "refresh-close-universe"):
+        commands.add_parser(operation).add_argument("--report", type=Path)
 
     preparation = commands.add_parser("prepare-data")
     preparation.add_argument("--start", required=True, type=date.fromisoformat)
@@ -52,6 +60,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         settings = load_settings(args.config)
         outcome: dict[str, object]
+        if args.command == "prepare-close-training":
+            print_report(prepare_captured_training(settings, now_kst()), args.report)
+            return 0
+        if args.command in ("capture-close", "refresh-close-universe"):
+            home = args.config.resolve().parent.parent
+            credentials = TossCredentials.load(home)
+            if credentials is None:
+                raise DataError("프로젝트 .env의 토스증권 Open API 키를 확인하세요.")
+            if args.command == "capture-close":
+                outcome = scheduled_capture(settings, credentials)
+            else:
+                outcome = refresh_close_universe(settings, load_public_data_key(home), credentials)
+            print_report(outcome, args.report)
+            return 0
         if args.command == "prepare-data":
             if args.status_csv is not None and not args.public_data:
                 raise DataError("--status-csv는 --public-data와 함께 사용하세요.")

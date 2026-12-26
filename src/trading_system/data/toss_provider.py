@@ -188,7 +188,10 @@ class TossDataProvider:
         if dataset is DataSet.FLOW:
             pages = self._pages(
                 f"/api/v1/stocks/{symbol}/investor-trading",
-                {"count": 100, "until": span.end.isoformat()},
+                {
+                    "count": 1 if span.start == span.end else 100,
+                    "until": span.end.isoformat(),
+                },
                 "records",
                 "nextUntil",
                 "until",
@@ -201,7 +204,7 @@ class TossDataProvider:
                 {
                     "symbol": symbol,
                     "interval": "1d",
-                    "count": 200,
+                    "count": 1 if span.start == span.end else 200,
                     **self._candle_cutoff(span),
                     "adjusted": "true" if dataset is DataSet.ADJUSTED_PRICE else "false",
                 },

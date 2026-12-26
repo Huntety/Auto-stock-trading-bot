@@ -45,9 +45,9 @@ class ResearchResult:
 
 
 class ResearchService:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, repo: ParquetRepository | None = None) -> None:
         self.root = root
-        self.repo = ParquetRepository(root / "toss")
+        self.repo = repo if repo is not None else ParquetRepository(root / "toss")
 
     def calculate(self, request: ResearchRequest) -> ResearchResult:
         if request.price_basis not in (DataSet.RAW_PRICE, DataSet.ADJUSTED_PRICE):
